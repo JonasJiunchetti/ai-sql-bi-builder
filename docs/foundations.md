@@ -1,0 +1,320 @@
+---
+status: approved             # draft | approved   (refers to the core: Part A + Part C)
+mode: greenfield           # greenfield | adopted
+last_updated: 2026-12-10
+---
+
+# Foundations: ai-sql-bi-builder
+
+> The project's engineering principles.
+> - **Core** (Part A + Part C) is decided **before the PRD**: language, framework, repo tree, Docker, network and conventions. It does not depend on the product.
+> - **Capabilities** (Part B) are decided **after the PRD, one milestone at a time**, with `/plan-foundations --capabilities <milestone>`.
+>
+> `/plan-prd`, `/plan-dev` and `/implement` read this file and must not contradict it. Only `/plan-foundations` writes it.
+>
+> Status tags used below:
+> - **[LOCKED]**: decided or approved by the owner. Immutable. Changing it requires the owner to say so explicitly.
+> - **[PROPOSED]**: suggested by Claude, not yet approved.
+> - **[OPEN]**: unresolved. Commands must ask, never assume.
+> - **[OBSERVED]**: found in an existing codebase (adopt mode). It becomes [LOCKED] once the owner confirms it.
+
+## 0. Locked decisions (summary)
+
+One line per locked decision. This is the first thing every command reads.
+
+| # | Decision | Value | Part |
+|---|----------|-------|------|
+| 1 | Context | Personal project | A |
+| 2 | System shape | SPA + JSON API, same origin behind one proxy | A |
+| 3 | Backend language | Python 3.14 | A |
+| 4 | Backend framework | FastAPI | A |
+| 5 | Frontend | React + Vite + TypeScript SPA (client-rendered) | A |
+| 6 | App database | PostgreSQL 18 | A |
+| 7 | ORM / migrations | SQLAlchemy 2 (async) + Alembic | A |
+| 8 | Repo layout | `apps/api` + `apps/web` side by side, `infra/` at root | A |
+| 9 | Everything runs in containers | No host runtime (Python, uv, Node, npm, psql) is used; Docker is the only prerequisite | A |
+| 10 | Dockerfiles | Single-stage, dev only, one per app; prod images deferred | A |
+| 11 | Compose skeleton | `proxy` (nginx) + `api` + `web` + `db` | A |
+| 12 | Network | Only `proxy` published, on `127.0.0.1:8080`; `/api/*` → api, `/` → web; CORS off | A |
+| 13 | Container rules | Template defaults in §5.2 and §6.2 kept | A |
+| 14 | Entry point | `bin/dev` wrapper | A |
+| 15 | Deploy target | Undecided; local only for now | A |
+| 16 | Python tooling | ruff (lint + format), mypy `--strict`, pytest, import-linter | C |
+| 17 | Web tooling | ESLint (typescript-eslint, react-hooks) + Prettier, `tsc --noEmit`, Vitest + Testing Library | C |
+| 18 | Git | Conventional Commits, short-lived branches merged to `main` by PR | C |
+| 19 | CI | None for now | C |
+| 20 | Non-goals | No microservices, no Kubernetes, no SSR/Next.js, no write SQL on user databases | C |
+| 21 | Web runtime / package manager | Node.js 26 LTS, npm | A |
+| 22 | DB driver | psycopg 3 (async app + sync Alembic) | A |
+| 23 | API routing | All routes under `/api`, unversioned; streaming same-origin under `/api` | A |
+
+---
+
+# PART A: Core (mandatory, decided before the PRD)
+
+## 1. Overview and system shape
+
+- **Project:** ai-sql-bi-builder. Ask questions about data in natural language and get SQL, charts and dashboards. [LOCKED]
+- **Context:** personal. [LOCKED]
+- **System type:** SPA + API. A React SPA talks to a FastAPI JSON API; both are served from one origin through an nginx proxy. [LOCKED]
+- **Clients that talk to the system:** the browser SPA only. Third-party clients are not planned (decided per milestone if they appear). [LOCKED]
+- **Environments:** local only. Staging and production are defined when a deploy target is chosen (§12 #1). [LOCKED]
+- **Target deploy:** undecided. Images and config stay portable (plain Docker, env-driven config, no host assumptions). [LOCKED]
+
+## 2. Language and runtime
+
+| Item | Value | Status |
+|------|-------|--------|
+| Language | Python (api), TypeScript (web) | [LOCKED] |
+| Language version | Python **3.14** (latest 3.14.x patch via the `python:3.14-slim` image). Python 3.15 is a later foundations change. | [LOCKED] |
+| Required extensions / system libs | None beyond the slim image for F000. `libpq` is not needed (psycopg binary wheel). Capabilities add their own (Part B). | [LOCKED] |
+| Package manager(s) | **uv 0.13.x** for Python (binary copied from `ghcr.io/astral-sh/uv:0.13`, `uv.lock` committed); **npm** (bundled with Node) for web, `package-lock.json` committed | [LOCKED] |
+| Runtime for frontend build | **Node.js 26 LTS** (`node:26-slim`); Active LTS since 2026-10-28, supported to 2029-04 | [LOCKED] |
+
+Rule: **no host toolchain.** Every runtime and tool (Python, uv, Node, npm, linters, test runners, `psql`) is installed by a Dockerfile or pulled as an image. Commands are run through `bin/dev`, never directly on the host. uv must use the image's Python (`UV_PYTHON_DOWNLOADS=never`, `UV_PYTHON_PREFERENCE=only-system`). [LOCKED]
+
+## 3. Framework
+
+| Item | Value | Status |
+|------|-------|--------|
+| Framework | FastAPI (api), React (web) | [LOCKED] |
+| Version | FastAPI **0.163.x** (supports Python 3.14 and 3.15); React **19.3.x**; Vite **8.x** with `@vitejs/plugin-react` 6.x | [LOCKED] |
+| Starter kit / skeleton | None. api is a hand-rolled uv project with an `src/` layout; web starts from `npm create vite` `react-ts` template | [LOCKED] |
+| Architecture style | Modular monolith. `apps/api/src/bibuilder/modules/<domain>/` per domain (router, schemas, service, models, repository). Cross-module access only through a module's public `__init__` API; enforced by import-linter contracts | [LOCKED] |
+| Frontend approach | Client-rendered React SPA (TypeScript), served by the Vite dev server in dev | [LOCKED] |
+
+## 4. Repository structure
+
+**Layout type:** backend + frontend side by side under `apps/`. [LOCKED]
+
+```text
+ai-sql-bi-builder/
+├── apps/
+│   ├── api/                      # FastAPI, uv project
+│   │   ├── pyproject.toml        # deps + ruff, mypy, pytest, import-linter config
+│   │   ├── uv.lock
+│   │   ├── alembic.ini
+│   │   ├── src/bibuilder/
+│   │   │   ├── main.py           # app factory, router mounting under /api
+│   │   │   ├── core/             # settings, db engine/session, logging
+│   │   │   └── modules/          # one package per domain (e.g. health/)
+│   │   ├── migrations/           # Alembic env + versions
+│   │   └── tests/                # mirrors src/ (unit/, api/)
+│   └── web/                      # React + Vite + TS
+│       ├── package.json
+│       ├── package-lock.json
+│       ├── vite.config.ts
+│       ├── tsconfig*.json
+│       ├── eslint.config.js
+│       ├── index.html
+│       └── src/
+│           ├── main.tsx
+│           ├── app/              # shell, routing, providers
+│           ├── features/         # one folder per feature
+│           └── shared/           # api client, ui primitives, utils
+├── infra/
+│   ├── docker/
+│   │   ├── api/Dockerfile
+│   │   └── web/Dockerfile
+│   └── nginx/default.conf
+├── bin/dev                       # single entry point (§6.3)
+├── compose.yaml
+├── compose.override.yaml         # dev-only bits (bind mounts, reload, db port)
+├── docs/                         # foundations, architecture
+├── specs/                        # product and feature specs
+├── .env.example
+├── .editorconfig
+├── .gitignore
+├── LICENSE
+└── README.md
+```
+
+**Rules**
+- Application code: `apps/api/src/bibuilder/` and `apps/web/src/` only. [LOCKED]
+- Infra files: `infra/` (Dockerfiles, nginx). Compose files and `bin/dev` at the repo root. [LOCKED]
+- Docs: `docs/` for foundations and architecture; `specs/` for product and feature specs. [LOCKED]
+- Tests: api in `apps/api/tests/` (mirrors `src/`); web co-located as `*.test.ts(x)` next to the code, with shared setup in `apps/web/src/test/`. [LOCKED]
+- Naming: Python package `bibuilder`, `snake_case` modules; web folders `kebab-case`, React components `PascalCase.tsx`, hooks `useX.ts`. [LOCKED]
+- Never committed: `.env`, `.venv/`, `node_modules/`, `dist/`, caches (`.ruff_cache`, `.mypy_cache`, `.pytest_cache`), coverage output, any credentials. [LOCKED]
+
+## 5. Dockerfile
+
+### 5.1 Skeleton
+
+| Item | Value | Status |
+|------|-------|--------|
+| Number of Dockerfiles / location | Two: `infra/docker/api/Dockerfile`, `infra/docker/web/Dockerfile`. Proxy and db use official images, no Dockerfile | [LOCKED] |
+| Base image (with tag) | api: `python:3.14-slim` (Debian); web: `node:26-slim`; proxy: `nginx:<stable>-alpine` (stable tag pinned at F000); db: `postgres:18` | [LOCKED] |
+| Multi-stage? Stages | **Single-stage** | [LOCKED] |
+| Targets | **Dev only.** Prod images are designed when a deploy target is chosen (§12 #1) | [LOCKED] |
+| System packages / extensions installed | api: `git`, `curl` (healthcheck), uv binary via `COPY --from=ghcr.io/astral-sh/uv:0.13`; web: `git`, `curl` | [LOCKED] |
+| Dependency install strategy | api: `uv sync --frozen` into `/opt/venv` (`UV_PROJECT_ENVIRONMENT=/opt/venv`, outside the bind mount), dev group included. web: `npm ci` into a named volume mounted at `apps/web/node_modules`, run by `bin/dev up` when the volume is empty or the lockfile changed | [LOCKED] |
+| Process manager / entrypoint | api: `uvicorn bibuilder.main:app --host 0.0.0.0 --port 8000 --reload`; web: `npm run dev -- --host 0.0.0.0 --port 5173` | [LOCKED] |
+| Healthcheck | api: `curl -fsS http://localhost:8000/api/health`; web: `curl -fsS http://localhost:5173/`; db: `pg_isready`; proxy: `wget -qO- http://localhost/healthz` | [LOCKED] |
+
+### 5.2 Rules
+
+- Run as a non-root user built from `HOST_UID` / `HOST_GID` build args (`id -u` / `id -g`), so files created in bind mounts belong to the host user. [LOCKED]
+- Pin package-manager versions where practical (uv image tag, Node major). Prefer official or well-maintained base images. [LOCKED]
+- Keep package-manager and tool caches outside the repository (named volume or home dir in the image): uv cache in `/home/app/.cache/uv`, npm cache in `/home/app/.npm`, venv in `/opt/venv`, `node_modules` in a named volume. [LOCKED]
+- Set `git safe.directory` narrowly, to the workspace path only, when needed. [LOCKED]
+- Never bake secrets into images. Use build secrets or runtime env. [LOCKED]
+- Nothing is installed or downloaded on the host; a tool needed by the project goes into a Dockerfile (or a pinned image) first. [LOCKED]
+- A capability that needs extra extensions or packages adds them to the Dockerfile that needs them and records this in its Part B "Impacts: Dockerfile" row. [LOCKED]
+
+## 6. docker-compose
+
+**Files:** `compose.yaml` (services, networks, volumes, healthchecks) and `compose.override.yaml` (dev: bind mounts, reload commands, optional db port). A `compose.prod.yaml` arrives with the deploy decision. [LOCKED]
+
+### 6.1 Skeleton (only what F000 needs to boot)
+
+| Service | Image / build | Purpose | Ports (host:container) | Depends on | Volumes | Status |
+|---------|---------------|---------|------------------------|------------|---------|--------|
+| proxy | `nginx:<stable>-alpine` + `infra/nginx/default.conf` | Single entry point; routes `/api/*` → api, `/` → web (incl. Vite HMR websocket) | `127.0.0.1:8080:80` | api, web (healthy) | config bind mount (ro) | [LOCKED] |
+| api | build `infra/docker/api` | FastAPI on uvicorn `--reload` | none | db (healthy) | `./apps/api` bind mount; `uv_cache` | [LOCKED] |
+| web | build `infra/docker/web` | Vite dev server with HMR | none | none | `./apps/web` bind mount; `web_node_modules`; `npm_cache` | [LOCKED] |
+| db | `postgres:18` | App database | `127.0.0.1:5432:5432` (override only, for DB tools) | none | `db_data` | [LOCKED] |
+
+### 6.2 Rules for adding a service
+
+Capabilities add services by following these rules. They record the service in their Part B block and do **not** edit the skeleton table.
+
+- Service naming: short lowercase role name (`worker`, `redis`, `mailpit`), no project prefix (compose adds it). [LOCKED]
+- Networks: a single `internal` network for all services; only `proxy` publishes a port. A new public-facing service is routed through `proxy`, never published. [LOCKED]
+- Development ports are published on `127.0.0.1` only, never `0.0.0.0`. [LOCKED]
+- Every service that others depend on has a healthcheck; `depends_on` uses `condition: service_healthy`. [LOCKED]
+- Persistent data uses named volumes; source code uses bind mounts. [LOCKED]
+- Env vars: one root `.env` (gitignored) loaded via `env_file`; `.env.example` with placeholders is committed and lists every variable with a comment. Settings are read in the api only through `pydantic-settings` in `core/`. [LOCKED]
+- Dev-only vs prod-only services: dev-only tooling (e.g. a mail catcher) goes in `compose.override.yaml`; prod-only services wait for `compose.prod.yaml`. [LOCKED]
+
+### 6.3 Single entry point
+
+- Wrapper: `bin/dev` (bash). [LOCKED]
+- Interface: `bin/dev up | down | logs [svc] | sh <svc> | test [api|web] | lint [api|web] | fmt [api|web] | typecheck [api|web] | migrate [alembic args] | psql | uv <args> | npm <args>`. Each command runs inside the right container. [LOCKED]
+- The wrapper must not hide destructive behaviour: volume removal and db reset need an explicit `bin/dev reset-db` (with confirmation). `down` never removes volumes. [LOCKED]
+- The wrapper exports `HOST_UID`/`HOST_GID` from `id -u`/`id -g` for builds. [LOCKED]
+
+## 7. Network architecture
+
+### 7.1 Skeleton
+
+- **Compose networks:** one internal network (`internal`). [LOCKED]
+- **Entry point:** nginx (`proxy`). [LOCKED]
+- **Public routes:** `/api/*` → `api:8000` (FastAPI mounts its routers under `/api`, no prefix stripping); `/` and everything else → `web:5173`, including the Vite HMR websocket (`Upgrade` headers forwarded). `/healthz` answered by nginx itself. [LOCKED]
+- **Ports exposed to host:** `127.0.0.1:8080` (proxy). Optional `127.0.0.1:5432` (db) in the dev override. [LOCKED]
+- **Service-to-service communication:** HTTP over compose DNS names (`api`, `web`); api → db at `db:5432` with `postgresql+psycopg://`. [LOCKED]
+- **TLS / domains:** none locally (`http://localhost:8080`). Prod TLS and domain are decided with the deploy target. [LOCKED]
+- **CORS / cookie / session rules:** same origin, so CORS is **off**. Any session cookie is `HttpOnly`, `SameSite=Lax`, host-only (no `Domain`), `Secure` outside local. The SPA calls relative `/api/...` URLs only. [LOCKED]
+
+```text
+browser ──http://localhost:8080──▶ proxy (nginx)
+                                     ├── /api/*  ──▶ api:8000 (FastAPI) ──▶ db:5432 (Postgres 18)
+                                     └── /*      ──▶ web:5173 (Vite dev + HMR ws)
+```
+
+### 7.2 Rules for adding a route or port
+
+- New public routes go through the entry point; services are never exposed directly. [LOCKED]
+- Websocket or other long-lived connections (e.g. streaming LLM output): same origin, under `/api/...` (SSE or websocket), with nginx buffering off for that location. No subdomains. [LOCKED]
+- All API routes live under `/api`; versioning (`/api/v1`) is decided only if a non-SPA client appears. [LOCKED]
+- A capability that adds a route or port records it in its Part B "Impacts: network" row. [LOCKED]
+
+## 8. Core dependencies
+
+| Dependency | Version | Role | Status |
+|------------|---------|------|--------|
+| FastAPI | 0.163.x | HTTP API framework | [LOCKED] |
+| uvicorn[standard] | latest at F000 | ASGI server (dev `--reload`) | [LOCKED] |
+| Pydantic / pydantic-settings | 2.x | Schemas, typed settings from env | [LOCKED] |
+| SQLAlchemy | 2.x (asyncio) | ORM for the app database | [LOCKED] |
+| Alembic | 1.x | Migrations | [LOCKED] |
+| psycopg[binary] | 3.x | Postgres driver (async for the app, sync for Alembic), one driver for both | [LOCKED] |
+| React / react-dom | 19.3.x | UI | [LOCKED] |
+| Vite + @vitejs/plugin-react | 8.x / 6.x | Dev server and build | [LOCKED] |
+| TypeScript | latest stable at F000 | Typing | [LOCKED] |
+
+Routing, data fetching, UI kit and charting on the web side are capabilities (Part B), not core.
+
+---
+
+# PART B: Capabilities (decided per milestone, after the PRD)
+
+Filled by `/plan-foundations --capabilities <milestone>`. **An empty Part B when the core is approved is normal.**
+
+Each capability is one block and follows the rules in §5.2, §6.2 and §7.2. If the owner named a library, it is **[LOCKED]**. If not, Claude proposes a default plus alternatives.
+
+Expected for this product (decided per milestone, not now): LLM provider and SDK, connections to user databases, SQL parsing and validation, charting, auth, background jobs.
+
+---
+
+# PART C: Cross-cutting (core, decided before the PRD)
+
+## 9. Configuration and secrets
+
+- Env files: `.env.example` committed (placeholders, every variable documented); `.env` gitignored and created by the developer from the example. [LOCKED]
+- Secret handling: local secrets live in `.env` only; nothing secret is committed, logged or baked into images. Prod secret handling is decided with the deploy target (§12 #1). [LOCKED]
+- Credentials for user databases and LLM keys are handled by their capability blocks (Part B), never in core settings defaults. [LOCKED]
+
+## 10. Conventions
+
+- **Code style / linter / formatter:**
+  - api: **ruff** for lint and format (line length 100, rule sets `E,F,I,B,UP,SIM,RUF,ASYNC`). [LOCKED]
+  - web: **ESLint** flat config with `typescript-eslint` and `eslint-plugin-react-hooks`, **Prettier** for formatting. [LOCKED]
+- **Static analysis:**
+  - api: **mypy `--strict`** (with the Pydantic plugin); **import-linter** contracts enforce module boundaries (`modules.*` may import `core` but not each other's internals; `core` imports no module). [LOCKED]
+  - web: `tsc --noEmit` with `strict: true`. [LOCKED]
+- **Testing stack and where tests run:** api: **pytest** + pytest-asyncio + httpx `AsyncClient`, against a dedicated test database in the `db` service. web: **Vitest** + Testing Library (jsdom). All tests run inside containers through `bin/dev test`. [LOCKED]
+- **Commit / branch convention:** **Conventional Commits** (`type(scope): subject`, scopes `api`, `web`, `infra`, `docs`); short-lived branches merged into `main` by PR. [LOCKED]
+- **CI:** none for now. Added later as a foundations change; it will reuse the `bin/dev` commands. [LOCKED]
+
+## 11. Non-goals
+
+- No microservices: one `api` service, modular inside. [LOCKED]
+- No Kubernetes: infra stays Compose-based. [LOCKED]
+- No SSR / Next.js: the frontend is a client-rendered Vite SPA. [LOCKED]
+- No write SQL on user databases: generated SQL never mutates a database users connect for querying (read-only by design). [LOCKED]
+- No reliance on host toolchains (see §2). [LOCKED]
+
+## 12. Open questions
+
+| # | Question | Blocks |
+|---|----------|--------|
+| 1 | Deploy target (VPS + Compose, AWS, PaaS)? Decides prod images (multi-stage), `compose.prod.yaml`, TLS/domain and prod secret handling. | First deploy |
+| 2 | When to add CI, and on which platform (GitHub Actions is the natural default)? | Nothing yet |
+
+## 13. Change log
+
+| Date | Change | Reason |
+|------|--------|--------|
+| 2026-12-10 | Core foundations drafted (Part A, Part C, §14) | `/plan-foundations` core interview with the owner |
+| 2026-12-10 | Core approved; all proposed defaults locked; status set to approved | Owner approval at review |
+
+## 14. Scaffold acceptance (F000)
+
+F000 has no separate spec. Its spec is Part A plus this checklist. `/implement F000` is done only when every line has evidence.
+
+- [ ] The stack builds and starts with only Docker (Engine + Compose v2) and bash on the host. No Python, uv, Node or npm is used from the host at any step.
+- [ ] The repo tree matches §4.
+- [ ] Both Dockerfiles are single-stage, use the base images in §5.1 and run as a non-root user built from `HOST_UID`/`HOST_GID`; files created in bind mounts are owned by the host user.
+- [ ] The venv lives in `/opt/venv` and `node_modules` in a named volume; no `.venv/` or `node_modules/` appears in the working tree.
+- [ ] Compose services match §6.1; only `proxy` (and optionally `db`) is published, on `127.0.0.1`; all healthchecks pass (`docker compose ps` shows healthy).
+- [ ] `http://localhost:8080/` serves the React app; editing a component hot-reloads through the proxy (HMR websocket works).
+- [ ] `http://localhost:8080/api/health` returns `200` with a JSON body that includes a successful database check.
+- [ ] Editing a Python file reloads uvicorn without restarting the container.
+- [ ] `bin/dev migrate upgrade head` runs Alembic against Postgres 18 (an empty initial revision is fine).
+- [ ] The wrapper (§6.3) works for: up, down, logs, sh, test, lint, fmt, typecheck, migrate, psql; `down` keeps volumes; `reset-db` asks for confirmation.
+- [ ] api: `ruff check`, `ruff format --check`, `mypy --strict`, `lint-imports` and `pytest` pass inside the container (at least one test for `/api/health`).
+- [ ] web: `eslint`, `prettier --check`, `tsc --noEmit` and `vitest run` pass inside the container (at least one component test).
+- [ ] `.env.example` exists with placeholders and comments; `.env` is gitignored; the stack boots from a fresh `cp .env.example .env`.
+- [ ] README documents prerequisites (Docker only) and the `bin/dev` commands.
+
+---
+
+## How commands must use this file
+
+1. Read section 0, Part A and Part C before doing anything else. Read Part B blocks only when relevant to the current work.
+2. Treat **[LOCKED]** items and section 0 as immutable.
+3. For any **[OPEN]** or empty field that the current task depends on, ask the owner before proceeding. Never invent a value.
+4. A feature that needs a capability missing from Part B: stop and run `/plan-foundations --capabilities <milestone|brief>`. Ordinary libraries inside the established stack do not need a block.
+5. A change to a core principle (Part A or C): run `/plan-foundations <change>`. Get approval, then record it in section 13.
+6. `/implement` follows sections 4 to 7 exactly, and section 14 for F000.
