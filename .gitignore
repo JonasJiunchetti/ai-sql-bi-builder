@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- ai-sql-bi-builder (docs/foundations.md §4) ---
+node_modules/
+dist/
+*.tsbuildinfo
+.ruff_cache/
+.mypy_cache/

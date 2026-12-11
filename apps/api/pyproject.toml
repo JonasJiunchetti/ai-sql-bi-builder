@@ -1,0 +1,73 @@
+[project]
+name = "bibuilder"
+version = "0.1.0"
+description = "AI-to-SQL BI builder API"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "fastapi>=0.163,<0.164",
+    "uvicorn[standard]>=0.38",
+    "pydantic>=2.12",
+    "pydantic-settings>=2.11",
+    "sqlalchemy[asyncio]>=2.0.44,<2.1",
+    "alembic>=1.17",
+    "psycopg[binary]>=3.2",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.14",
+    "mypy>=1.18",
+    "pytest>=9",
+    "pytest-asyncio>=1.2",
+    "httpx>=0.28",
+    "import-linter>=2.5",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "ASYNC"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bibuilder"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+mypy_path = "src"
+packages = ["bibuilder", "tests"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+cache_dir = "/home/app/.cache/pytest"
+addopts = "-ra"
+
+[tool.importlinter]
+root_package = "bibuilder"
+
+[[tool.importlinter.contracts]]
+name = "Layers: main -> modules -> core"
+type = "layers"
+layers = [
+    "bibuilder.main",
+    "bibuilder.modules",
+    "bibuilder.core",
+]
+
+[[tool.importlinter.contracts]]
+# Module internals are private (leading underscore, e.g. modules/health/_router.py); other code
+# reaches a module only through its package __init__ (docs/foundations.md §3).
+name = "Module internals are private"
+type = "private_modules"
+packages_with_private_modules = ["bibuilder"]

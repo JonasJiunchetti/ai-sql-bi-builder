@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Single entry point for the dev stack (docs/foundations.md §6.3).
+# Every command runs inside a container; nothing uses the host's Python, uv, Node or npm.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+HOST_UID="$(id -u)"
+HOST_GID="$(id -g)"
+export HOST_UID HOST_GID
+
+usage() {
+  cat <<'EOF'
+Usage: bin/dev <command> [args]
+
+Stack
+  up                    Build images and start the stack (detached), wait until healthy
+  down                  Stop and remove containers (volumes are kept)
+  logs [svc...]         Follow logs
+  ps                    Show service status
+  sh <svc>              Open a shell in a running service (api, web, db, proxy)
+  build                 Rebuild images
+
+Quality (target: api | web; default: both)
+  test [target] [args]  Run tests (pytest / vitest run)
+  lint [target]         Lint (ruff check, ruff format --check, lint-imports / eslint, prettier --check)
+  fmt [target]          Format (ruff format + ruff check --fix / prettier --write)
+  typecheck [target]    Type check (mypy --strict / tsc --noEmit)
+
+Tools
+  migrate [args]        Alembic (default: upgrade head)
+  psql [args]           psql against the app database
+  uv <args>             uv inside the api container (e.g. bin/dev uv add httpx)
+  npm <args>            npm inside the web container (e.g. bin/dev npm install zod)
+
+Destructive
+  reset-db              Drop the database volume and recreate it (asks for confirmation)
+EOF
+}
+
+require_env() {
+  if [[ ! -f .env ]]; then
+    echo "Missing .env. Create it first:  cp .env.example .env" >&2
+    exit 1
+  fi
+}
+
+compose() {
+  docker compose "$@"
+}
+
+# Run in the service's running container if it is up, otherwise in a one-off container.
+in_service() {
+  local svc="$1"
+  shift
+  if [[ -n "$(compose ps --status running -q "$svc" 2>/dev/null)" ]]; then
+    compose exec "$svc" "$@"
+  else
+    compose run --rm --no-deps "$svc" "$@"
+  fi
+}
+
+run_api() { in_service api "$@"; }
+run_web() { in_service web web-entrypoint "$@"; }
+
+targets() {
+  case "${1:-all}" in
+    api | web) echo "$1" ;;
+    all) echo "api web" ;;
+    *) echo "Unknown target: $1 (expected api, web or nothing)" >&2; exit 1 ;;
+  esac
+}
+
+cmd="${1:-help}"
+shift || true
+
+case "$cmd" in
+  help | -h | --help) usage ;;
+
+  up)
+    require_env
+    compose up -d --build --wait "$@"
+    compose ps
+    ;;
+  down) compose down "$@" ;;
+  logs) compose logs -f "$@" ;;
+  ps) compose ps "$@" ;;
+  build) require_env; compose build "$@" ;;
+
+  sh)
+    require_env
+    svc="${1:?Usage: bin/dev sh <svc>}"
+    compose exec "$svc" sh -c 'command -v bash >/dev/null && exec bash || exec sh'
+    ;;
+
+  test)
+    require_env
+    target="${1:-all}"
+    if [[ "$target" == api || "$target" == web ]]; then shift; else target=all; fi
+    for t in $(targets "$target"); do
+      case "$t" in
+        api) in_service api pytest "$@" ;;
+        web) run_web npx vitest run "$@" ;;
+      esac
+    done
+    ;;
+
+  lint)
+    require_env
+    for t in $(targets "${1:-all}"); do
+      case "$t" in
+        api) run_api sh -c 'ruff check . && ruff format --check . && lint-imports --cache-dir /home/app/.cache/import-linter' ;;
+        web) run_web sh -c 'npx eslint . && npx prettier --check .' ;;
+      esac
+    done
+    ;;
+
+  fmt)
+    require_env
+    for t in $(targets "${1:-all}"); do
+      case "$t" in
+        api) run_api sh -c 'ruff check --fix . && ruff format .' ;;
+        web) run_web npx prettier --write . ;;
+      esac
+    done
+    ;;
+
+  typecheck)
+    require_env
+    for t in $(targets "${1:-all}"); do
+      case "$t" in
+        api) run_api mypy ;;
+        web) run_web npx tsc -b --noEmit ;;
+      esac
+    done
+    ;;
+
+  migrate)
+    require_env
+    if [[ $# -eq 0 ]]; then set -- upgrade head; fi
+    in_service api alembic "$@"
+    ;;
+
+  psql)
+    require_env
+    compose exec db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' psql "$@"
+    ;;
+
+  uv) require_env; run_api uv "$@" ;;
+  npm) require_env; run_web npm "$@" ;;
+
+  reset-db)
+    require_env
+    read -r -p "This deletes ALL data in the app database volume. Type 'reset' to continue: " answer
+    if [[ "$answer" != "reset" ]]; then
+      echo "Aborted."
+      exit 1
+    fi
+    compose rm -sf db
+    # The compose project name is fixed in compose.yaml ("name: ai-sql-bi-builder").
+    docker volume rm ai-sql-bi-builder_db_data
+    compose up -d --wait db
+    echo "Database recreated. Run: bin/dev migrate"
+    ;;
+
+  *)
+    echo "Unknown command: $cmd" >&2
+    usage >&2
+    exit 1
+    ;;
+esac
