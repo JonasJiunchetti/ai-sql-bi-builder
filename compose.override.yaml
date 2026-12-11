@@ -1,0 +1,16 @@
+# Dev-only: bind mounts for hot reload, caches in named volumes, optional db port for local tools.
+services:
+  api:
+    volumes:
+      - ./apps/api:/app
+      - uv_cache:/home/app/.cache/uv
+
+  web:
+    volumes:
+      - ./apps/web:/app
+      - web_node_modules:/app/node_modules
+      - npm_cache:/home/app/.npm
+
+  db:
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"

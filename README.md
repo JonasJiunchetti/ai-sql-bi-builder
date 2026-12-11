@@ -2,7 +2,44 @@
 
 AI-to-SQL BI builder: ask questions about your data in natural language and get SQL, charts and dashboards.
 
-> Status: early planning. Specs and roadmap live in `docs/` as they are written.
+> Status: scaffold (F000) in place. Engineering decisions live in [`docs/foundations.md`](docs/foundations.md); product and feature specs in [`specs/`](specs/).
+
+## Prerequisites
+
+Only **Docker** (Engine + Compose v2) and **bash**. Python, uv, Node and npm run inside the containers; nothing from the host is used.
+
+## Quick start
+
+```bash
+cp .env.example .env
+bin/dev up
+```
+
+Open <http://localhost:8080> (the React app) and <http://localhost:8080/api/health> (API + database check). API docs: <http://localhost:8080/api/docs>.
+
+If port 8080 or 5432 is busy on your machine, change `APP_PORT` / `DB_PORT` in `.env`.
+
+## `bin/dev` commands
+
+| Command | What it does |
+|---|---|
+| `bin/dev up` | Build and start the stack, wait until healthy |
+| `bin/dev down` | Stop the stack (volumes are kept) |
+| `bin/dev logs [service]` | Follow logs |
+| `bin/dev ps` | Show service status |
+| `bin/dev sh <api\|web>` | Shell inside a service |
+| `bin/dev build` | Rebuild images |
+| `bin/dev test [api\|web]` | pytest / vitest |
+| `bin/dev lint [api\|web]` | ruff + import-linter / eslint + prettier check |
+| `bin/dev fmt [api\|web]` | ruff format + fix / prettier write |
+| `bin/dev typecheck [api\|web]` | mypy --strict / tsc --noEmit |
+| `bin/dev migrate [args]` | Alembic (default `upgrade head`) |
+| `bin/dev psql [args]` | psql against the dev database |
+| `bin/dev uv <args>` | uv inside the api container (e.g. `bin/dev uv add httpx`) |
+| `bin/dev npm <args>` | npm inside the web container (e.g. `bin/dev npm install zod`) |
+| `bin/dev reset-db` | Drop the database volume (asks for confirmation) |
+
+Without a service argument, `test`, `lint`, `fmt` and `typecheck` run for both api and web.
 
 ## License
 
