@@ -1,0 +1,14 @@
+ Container ai-sql-bi-builder-api-1 Healthy 
+ Container ai-sql-bi-builder-sampledb-1 Healthy 
+NAME                           IMAGE                                                                     COMMAND                  SERVICE    CREATED         STATUS                   PORTS
+ai-sql-bi-builder-api-1        ai-sql-bi-builder-api                                                     "uvicorn bibuilder.m…"   api        8 seconds ago   Up 6 seconds (healthy)   8000/tcp
+ai-sql-bi-builder-db-1         postgres:18                                                               "docker-entrypoint.s…"   db         8 minutes ago   Up 8 minutes (healthy)   127.0.0.1:5432->5432/tcp
+ai-sql-bi-builder-proxy-1      nginx:1.30-alpine                                                         "/docker-entrypoint.…"   proxy      7 minutes ago   Up 7 minutes (healthy)   127.0.0.1:8080->80/tcp
+ai-sql-bi-builder-sampledb-1   postgres:18                                                               "docker-entrypoint.s…"   sampledb   7 minutes ago   Up 7 minutes (healthy)   5432/tcp
+ai-sql-bi-builder-web-1        sha256:66d6864a5c1210744b00197cde837edad9a75ec29058206b5e455b0aea6201fa   "web-entrypoint npm …"   web        7 minutes ago   Up 7 minutes (healthy)   5173/tcp
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 0001 -> 0002, Connections table.
+
+key length in the api container:
+0

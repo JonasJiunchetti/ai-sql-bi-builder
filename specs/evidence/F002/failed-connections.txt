@@ -1,0 +1,15 @@
+Measured by the browser (Resource Timing), each case tested and then saved.
+
+case                         request                       status  time
+wrong password               POST /api/connections/test    422      10 ms
+wrong password               POST /api/connections         422      12 ms
+unknown host                 POST /api/connections/test    422      26 ms
+unknown host                 POST /api/connections         422      11 ms
+closed port                  POST /api/connections/test    422       4 ms
+closed port                  POST /api/connections         422       6 ms
+address that never answers   POST /api/connections/test    422    8592 ms
+address that never answers   POST /api/connections         422    8538 ms
+
+GET /api/connections afterwards (nothing saved; the response has no password):
+{"connections":[{"id":1,"name":"Sample database","host":"sampledb","port":5432,"database":"sampledb",
+"username":"sample_reader","tls_mode":"disable","is_sample":true}],"sample_available":false}

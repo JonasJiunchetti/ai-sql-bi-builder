@@ -7,6 +7,7 @@
     "moduleResolution": "bundler",
     "types": ["vite/client", "@testing-library/jest-dom/vitest"],
     "jsx": "react-jsx",
+    "paths": { "@/*": ["./src/*"] },
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",

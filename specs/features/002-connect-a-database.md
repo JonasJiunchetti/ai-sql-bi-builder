@@ -1,7 +1,7 @@
 # F002: Connect a Database
 
 ## Status
-proposed
+done. Evidence: [F002](../evidence/F002/README.md)
 
 ## Source
 Milestone M1 in [`../product.md`](../product.md) ("a user connects a read-only Postgres database").

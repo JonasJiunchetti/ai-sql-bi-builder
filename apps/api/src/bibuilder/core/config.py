@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +16,9 @@ class Settings(BaseSettings):
     postgres_db: str
     postgres_host: str = "db"
     postgres_port: int = 5432
+
+    connection_encryption_key: SecretStr = SecretStr("")
+    sampledb_reader_password: SecretStr = SecretStr("")
 
     def database_url(self, database: str | None = None) -> str:
         name = database or self.postgres_db

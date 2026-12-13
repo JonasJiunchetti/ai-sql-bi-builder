@@ -1,6 +1,7 @@
 from fastapi import APIRouter, FastAPI
 
-from bibuilder.modules import health
+from bibuilder.core.errors import install_error_handlers
+from bibuilder.modules import connections, health
 
 API_PREFIX = "/api"
 
@@ -14,7 +15,9 @@ def create_app() -> FastAPI:
     )
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(health.router)
+    api.include_router(connections.router)
     app.include_router(api)
+    install_error_handlers(app)
     return app
 
 

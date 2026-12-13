@@ -20,5 +20,10 @@ export default tseslint.config(
       globals: globals.browser,
     },
   },
+  {
+    // shadcn/ui files export variants next to components.
+    files: ['src/shared/ui/**'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
   prettier,
 );
