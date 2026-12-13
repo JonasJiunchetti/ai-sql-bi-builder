@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,9 @@ class Settings(BaseSettings):
 
     connection_encryption_key: SecretStr = SecretStr("")
     sampledb_reader_password: SecretStr = SecretStr("")
+
+    query_timeout_ms: int = Field(default=15_000, ge=1)
+    query_row_limit: int = Field(default=1_000, ge=1)
 
     def database_url(self, database: str | None = None) -> str:
         name = database or self.postgres_db

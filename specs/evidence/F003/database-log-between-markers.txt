@@ -1,0 +1,8 @@
+	  'marker before the rejected queries'
+	LIMIT 1001
+2026-12-13 13:22:08.209 UTC [2056] LOG:  statement: BEGIN READ ONLY
+2026-12-13 13:22:08.209 UTC [2056] LOG:  statement: SET LOCAL statement_timeout = 15000
+2026-12-13 13:22:08.209 UTC [2056] LOG:  statement: SET LOCAL standard_conforming_strings = on
+2026-12-13 13:22:08.209 UTC [2056] LOG:  statement: SET LOCAL datestyle = 'ISO'
+2026-12-13 13:22:08.210 UTC [2056] LOG:  execute <unnamed>: SELECT
+	  'marker after the rejected queries'

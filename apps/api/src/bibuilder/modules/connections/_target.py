@@ -97,6 +97,7 @@ async def open_read_only(
                 sslmode=details.tls_mode,
                 connect_timeout=CONNECT_TIMEOUT_S,
                 application_name="ai-sql-bi-builder",
+                client_encoding="utf8",
                 # Poolers such as PgBouncer do not keep prepared statements.
                 prepare_threshold=None,
             )

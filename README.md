@@ -18,7 +18,7 @@ bin/dev migrate
 
 Create `CONNECTION_ENCRYPTION_KEY` with the command shown in `.env`, paste it there and run `bin/dev up` again. Without it the app runs but cannot save connections.
 
-Open <http://localhost:8080> (the React app: add the sample database or your own read-only Postgres connection) and <http://localhost:8080/api/health> (API + database check). API docs: <http://localhost:8080/api/docs>.
+Open <http://localhost:8080> (the React app: add the sample database or your own read-only Postgres connection, then run SELECT queries on it) and <http://localhost:8080/api/health> (API + database check). API docs: <http://localhost:8080/api/docs>.
 
 The demo data is not in the repository: see [`infra/sampledb/README.md`](infra/sampledb/README.md).
 

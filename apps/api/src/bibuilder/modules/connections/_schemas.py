@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 TlsMode = Literal["disable", "prefer", "require"]
+ColumnKind = Literal["number", "text", "date", "datetime", "boolean", "other"]
+ResultValue = int | float | bool | str | None
 
 _Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 # One host name or IP address. This keeps out libpq host lists and unix socket paths.
@@ -74,3 +76,22 @@ class TableInfo(BaseModel):
 
 class DatabaseSchema(BaseModel):
     tables: list[TableInfo]
+
+
+class QueryRequest(BaseModel):
+    sql: Annotated[str, StringConstraints(max_length=20_000, pattern=r"^[^\x00]*$")]
+
+
+class ResultColumn(BaseModel):
+    name: str
+    kind: ColumnKind
+
+
+class QueryResult(BaseModel):
+    """Result shape shared by every endpoint that runs SQL (docs/architecture.md)."""
+
+    columns: list[ResultColumn]
+    rows: list[list[ResultValue]]
+    truncated: bool
+    sql: str
+    """The SQL that ran, as rewritten by the guard."""

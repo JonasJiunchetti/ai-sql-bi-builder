@@ -1,7 +1,7 @@
 # F003: Run Safe SQL
 
 ## Status
-proposed
+done. Evidence: [F003](../evidence/F003/README.md)
 
 ## Source
 Milestone M1 in [`../product.md`](../product.md) ("sees the SQL, a result table") and its risk "Generated SQL is wrong but looks plausible".

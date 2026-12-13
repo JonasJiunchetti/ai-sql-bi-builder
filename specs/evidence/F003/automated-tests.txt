@@ -1,0 +1,6 @@
+tests/api/test_connections.py::test_duplicate_name_is_rejected PASSED    [ 20%]
+tests/api/test_connections.py::test_own_database_is_rejected PASSED      [ 40%]
+tests/api/test_query.py::test_rejected_sql_never_reaches_the_database PASSED [ 60%]
+tests/api/test_query.py::test_read_only_transaction_refuses_writes_without_the_guard PASSED [ 80%]
+tests/unit/test_sqlguard.py::test_very_deep_sql_is_rejected_not_a_crash PASSED [100%]
+================= 5 passed, 152 deselected, 1 warning in 1.01s =================
