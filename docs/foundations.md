@@ -1,7 +1,7 @@
 ---
 status: approved             # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-12-10
+last_updated: 2026-12-13
 ---
 
 # Foundations: ai-sql-bi-builder
@@ -47,6 +47,14 @@ One line per locked decision. This is the first thing every command reads.
 | 21 | Web runtime / package manager | Node.js 26 LTS, npm | A |
 | 22 | DB driver | psycopg 3 (async app + sync Alembic) | A |
 | 23 | API routing | All routes under `/api`, unversioned; streaming same-origin under `/api` | A |
+| 24 | LLM (M1) | Own provider interface; Groq (`groq`, `openai/gpt-oss-120b`) default, Gemini (`google-genai`, `gemini-4-hydrogen`) fallback; no LiteLLM | B |
+| 25 | LLM data rule | Free-tier keys only with sample-data connections; client schemas need a paid tier | B |
+| 26 | Charting (M1) | Apache ECharts 6; the model returns a fixed chart spec, our code builds the ECharts option | B |
+| 27 | UI kit (M1) | shadcn/ui + Tailwind CSS 4; TanStack Table for results | B |
+| 28 | User DB connections (M1) | psycopg 3 read-only transactions + timeout + row cap; passwords encrypted with `cryptography` Fernet | B |
+| 29 | SQL guard (M1) | sqlglot: one SELECT only, deny-list, LIMIT injected | B |
+| 30 | Sample data (M1) | `sampledb` service (`postgres:18`), seeded from `infra/sampledb/`, read-only `sample_reader` role | B |
+| 31 | Web routing / data (M1) | React Router 8 (SPA mode), TanStack Query 5; ECharts via own hook | B |
 
 ---
 
@@ -245,6 +253,111 @@ Each capability is one block and follows the rules in §5.2, §6.2 and §7.2. If
 
 Expected for this product (decided per milestone, not now): LLM provider and SDK, connections to user databases, SQL parsing and validation, charting, auth, background jobs.
 
+M1 source (`specs/product.md`): *"A user connects a read-only Postgres database, asks a question in plain language, and sees the SQL, a result table and a chart."* Auth, saved templates, streaming and vector search are not M1 and are not decided here.
+
+### Capability: LLM provider and SDK
+
+| Item | Value |
+|------|-------|
+| Needed by | M1 ("asks a question in plain language") |
+| Library / service | Own `LLMProvider` interface in `modules/llm/` with one adapter per provider: **Google Gemini** via the official `google-genai` SDK, **Groq** via the official `groq` SDK. Default provider Groq with `openai/gpt-oss-120b`; fallback Gemini with `gemini-4-hydrogen` when the default fails on quota or availability. |
+| Version | `google-genai` latest 3.x at implementation (v3.0 switched the default API version to `v1`); `groq` latest 1.x (v1.7.0 seen in Groq's changelog). Both pinned exactly in `uv.lock`. Python 3.14 support is not stated by either project: confirm at `bin/dev uv add`; a failure is a change request. |
+| Why this one | Owner has free API access to both. Own adapter keeps the api provider-agnostic (Claude or OpenAI adapters can be added the same way later) without a third-party routing layer. |
+| Alternatives considered | LiteLLM (rejected: PyPI releases 1.82.7/1.82.8 in March 2026 and 1.107.0 in October 2026 were hijacked to steal credentials; this app holds LLM keys and DB credentials). Anthropic `anthropic` SDK with Claude (not chosen for M1; possible later adapter). |
+| Status | [LOCKED] (owner choice) |
+| Impacts: Dockerfile | None (pure Python wheels). |
+| Impacts: compose | None. api reaches the providers over outbound HTTPS. |
+| Impacts: network | No new route or port. M1 returns the answer in one JSON response; streaming under `/api` (§7.2) is not part of M1. |
+| Impacts: repo tree | `apps/api/src/bibuilder/modules/llm/` (interface, `gemini.py`, `groq.py` adapters, prompt templates). |
+| Config / env vars | `LLM_PROVIDER=groq`, `LLM_FALLBACK_PROVIDER=gemini` (empty disables fallback), `GROQ_API_KEY`, `GROQ_MODEL=openai/gpt-oss-120b`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-4-hydrogen`, `LLM_TIER=free` (`free` or `paid`). Keys only in `.env`; `.env.example` holds placeholders. |
+| Constraints | (1) Other modules call only the `LLMProvider` interface, never an SDK directly (import-linter contract). (2) The model returns structured output (SQL + chart spec + short explanation) validated against a Pydantic schema; invalid output is an error shown to the user, never executed. (3) **Free tiers for sample data only:** Gemini's free tier lets Google use prompts and responses for product improvement, with human review. While `LLM_TIER=free`, the api refuses to send the schema or question of any connection not marked as sample data. Client schemas need `LLM_TIER=paid` with a paid key. (4) Keys and prompts containing schema are never logged. (5) Free-tier rate limits are per model and change often; a quota error triggers the fallback once, then surfaces as a clear error. (6) Groq's free limits for `openai/gpt-oss-120b` (checked 2026-12-13) are 30 requests/min, 1,000/day, 8K tokens/min and 200K tokens/day, so prompts send a compact schema. (7) Groq strict structured output needs every field `required` and `additionalProperties: false`, and excludes streaming and tool use. |
+
+### Capability: User database connections (read-only Postgres)
+
+| Item | Value |
+|------|-------|
+| Needed by | M1 ("connects a read-only Postgres database") |
+| Library / service | Existing core driver **psycopg 3** (async), a separate connection per user database (not the SQLAlchemy app engine). Stored passwords encrypted with **`cryptography`** Fernet. |
+| Version | psycopg 3.x (core §8); `cryptography` >= 50.0.0 (50.0.2 latest seen; versions below 50.0.0 have CVE-2026-69247). |
+| Why this one | No new driver: reuses the locked one. Fernet is a vetted, simple authenticated encryption for secrets at rest in the app database. |
+| Alternatives considered | One connection defined only in `.env` for M1 (simpler, but users could not add a database from the UI as M1 describes); storing passwords in plain text (rejected). |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None (`cryptography` and psycopg ship binary wheels). |
+| Impacts: compose | None for the capability itself (see the sample database block). |
+| Impacts: network | api connects outbound to user databases on their host and port. New routes under `/api` only (e.g. `/api/connections`). |
+| Impacts: repo tree | `apps/api/src/bibuilder/modules/connections/` (model, encrypted credential field, introspection of schema, read-only executor). Alembic migration for the connections table. |
+| Config / env vars | `CONNECTION_ENCRYPTION_KEY` (Fernet key, generated once per environment, documented in `.env.example` with the generate command run through `bin/dev`), `QUERY_TIMEOUT_MS` (default 15000), `QUERY_ROW_LIMIT` (default 1000). |
+| Constraints | (1) Every user query runs in a `READ ONLY` transaction with `statement_timeout` set, and only after the SQL guard passes. (2) The UI asks users to connect with a read-only database role; the read-only transaction is a second layer, not the only one. (3) Passwords are never returned by the API, logged, or stored unencrypted. (4) Results are capped at `QUERY_ROW_LIMIT` rows and the UI says when a result was cut. (5) Each connection has an `is_sample` flag used by the LLM free-tier rule. |
+
+### Capability: SQL guard (parsing and validation)
+
+| Item | Value |
+|------|-------|
+| Needed by | M1 ("sees the SQL"), §11 non-goal "no write SQL on user databases", PRD risk "wrong but plausible SQL" |
+| Library / service | **sqlglot** (Postgres dialect) |
+| Version | latest 30.x at implementation (30.25.0 seen, requires Python >= 3.9). Pure-Python install; the optional `sqlglot[c]` extension is not used. |
+| Why this one | Pure Python, parses Postgres SQL into an AST, so the guard can check statement type and add a `LIMIT` without string hacks; also formats SQL for display. |
+| Alternatives considered | pglast (uses the real Postgres parser, but a C extension tied to specific Postgres versions); relying only on the read-only transaction (rejected: one layer only, and no row limit or readable formatting). |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None. |
+| Impacts: compose | None. |
+| Impacts: network | None. |
+| Impacts: repo tree | `apps/api/src/bibuilder/modules/sqlguard/` (pure functions, unit-tested with allowed and rejected SQL). |
+| Config / env vars | Uses `QUERY_ROW_LIMIT`. |
+| Constraints | Accept exactly one statement whose root is a `SELECT` (including `WITH` and set operations). Reject: data-modifying CTEs, `SELECT ... INTO`, locking clauses (`FOR UPDATE` etc.), DDL/DML, `COPY`, `SET`, function calls on a deny-list (e.g. `pg_sleep`, `dblink`, `pg_read_file`). Unparseable SQL is rejected. The guard runs on every query, including ones the user edits by hand. |
+
+### Capability: Sample database for demos
+
+| Item | Value |
+|------|-------|
+| Needed by | M1 (PRD MVP: demos use Kaggle sample data loaded into Postgres) |
+| Library / service | Compose service **`sampledb`**: `postgres:18`, seeded at first start by SQL and CSV files in `infra/sampledb/` through `/docker-entrypoint-initdb.d`. |
+| Version | `postgres:18` (same image as `db`). |
+| Why this one | Keeps demo data apart from the app database, so the app never queries itself, and the demo connection uses a real read-only role like a client database would. |
+| Alternatives considered | A schema inside the app `db` (fewer containers, but mixes app tables with demo data and weakens the read-only test). |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None (official image). |
+| Impacts: compose | New service `sampledb` in `compose.yaml`: internal network only, no published port, healthcheck `pg_isready`, named volume `sampledb_data`, `infra/sampledb/` bind-mounted read-only at `/docker-entrypoint-initdb.d`. No service depends on it (user connections are made at runtime). |
+| Impacts: network | api reaches it at `sampledb:5432`. No host port. |
+| Impacts: repo tree | `infra/sampledb/` (init SQL creating the tables and a `sample_reader` role with `SELECT` only, plus the dataset files or a script that loads them). M1 dataset: `sampledb.csv`, 100 supply-chain rows, gitignored because its license is unconfirmed; `README.md` and `add-order-date.sh` there rebuild it. Its `Order date` column is made up. |
+| Config / env vars | `SAMPLEDB_PASSWORD` (superuser for init), `SAMPLEDB_READER_PASSWORD` (role used by the demo connection). |
+| Constraints | Dataset files are committed only if their license allows redistribution; otherwise `infra/sampledb/README.md` says how to download them. Reseeding needs removing `sampledb_data`, which follows the §6.3 rule (explicit, never by `down`). |
+
+### Capability: Charting (web)
+
+| Item | Value |
+|------|-------|
+| Needed by | M1 ("sees ... a chart") |
+| Library / service | **Apache ECharts** (`echarts`), rendered through a small own hook in `apps/web/src/shared/charts/` (no third-party React wrapper). |
+| Version | 6.x (6.1.0 released 2026-05-19). |
+| Why this one | Owner choice: widest set of business chart types and polish for executive dashboards, which leaves room to add chart types to the spec. |
+| Alternatives considered | Vega-Lite via vega-embed (more consistent grammar for an LLM to write; react-vega has an open React 19 issue); Recharts (simplest, least flexible). Wrappers `echarts-for-react` (no clear React 19 statement) and `react-use-echarts` not used: the own hook is ~30 lines. |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None. |
+| Impacts: compose | None. |
+| Impacts: network | None. |
+| Impacts: repo tree | `apps/web/src/shared/charts/` (hook, spec-to-option builders with one shared theme, tree-shaken `echarts/core` registration of the supported chart types). |
+| Config / env vars | None. |
+| Constraints | The LLM returns a small fixed chart spec (type, x, y, series, title), never an ECharts option. The api validates it (supported type, fields that exist in the query result); the web turns it into the ECharts option. Specs never contain JavaScript functions or HTML; the web never `eval`s anything. Starting types: bar, line, area, pie, scatter, KPI. A result no supported type fits falls back to the table. |
+| Cost of the fixed spec | **Less variety:** users only get the chart types and options we build, while the PRD names limited visuals in Power BI and Looker as a pain. Accepted because dashboards must stay consistent and rerun on new data. **Direction:** keep as much variety as possible without losing that consistency. Grow the spec (new types, options, company templates) rather than letting the model write raw ECharts options; every addition uses the shared theme. Each new type costs a spec change plus a builder. Calculations are not limited by this: they happen in SQL. |
+
+### Capability: Web app shell (UI kit, routing, data fetching)
+
+| Item | Value |
+|------|-------|
+| Needed by | M1 (connection form, question box, SQL view, result table and chart in one app) |
+| Library / service | **shadcn/ui** components on **Tailwind CSS** (owner choice), with **TanStack Table** for the result table; **React Router** (declarative/SPA mode, no framework mode); **TanStack Query** for API calls. |
+| Version | Tailwind CSS 4.x with `@tailwindcss/vite`; shadcn CLI latest at implementation (copies components into the repo); `@tanstack/react-table` 8.x; `react-router` 8.x (8.5.0 seen, React 19 supported); `@tanstack/react-query` 5.x (5.101 seen). All exact in `package-lock.json`. |
+| Why this one | shadcn/ui: owner choice; components are owned source, styled with Tailwind. React Router 8 is the current major (v7 gets security fixes only). TanStack Query handles loading, error and caching for API calls without custom state code. |
+| Alternatives considered | UI: Mantine 9, MUI. Routing: TanStack Router. Data fetching: plain `fetch` + React state. |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None (npm packages in the `web_node_modules` volume). |
+| Impacts: compose | None. |
+| Impacts: network | None. Client-side routes are served by the existing `/` → web rule; the SPA calls relative `/api/...` only. |
+| Impacts: repo tree | `apps/web/components.json` (shadcn config, aliases pointing to `src/shared/ui`), shadcn components in `apps/web/src/shared/ui/`, Tailwind entry CSS in `apps/web/src/app/`, router and `QueryClientProvider` in `apps/web/src/app/`. |
+| Config / env vars | None. |
+| Constraints | shadcn commands run through `bin/dev npm` (e.g. `bin/dev npm exec shadcn add ...`), never on the host. Generated components follow the §10 lint and format rules. |
+
 ---
 
 # PART C: Cross-cutting (core, decided before the PRD)
@@ -288,6 +401,11 @@ Expected for this product (decided per milestone, not now): LLM provider and SDK
 |------|--------|--------|
 | 2026-12-10 | Core foundations drafted (Part A, Part C, §14) | `/plan-foundations` core interview with the owner |
 | 2026-12-10 | Core approved; all proposed defaults locked; status set to approved | Owner approval at review |
+| 2026-12-11 | Part B for M1: LLM provider (Gemini + Groq, own adapter), user database connections, SQL guard, sample database, charting (ECharts), web shell (shadcn/ui + Tailwind, React Router, TanStack Query/Table) | `/plan-foundations --capabilities M1`; LiteLLM rejected after its 2026 PyPI compromises |
+| 2026-12-11 | All M1 Part B items approved and locked | Owner approval at review |
+| 2026-12-13 | LLM order changed to Groq `openai/gpt-oss-120b` first, Gemini `gemini-4-hydrogen` fallback (§12 #3 closed) | Owner decision: strict JSON schema, published free limits, no prompt retention by default |
+| 2026-12-13 | M1 dataset chosen: supply-chain CSV with a made-up `Order date`, not committed (§12 #4 closed); §12 #5 opened | Owner decision; license unconfirmed and the repo is public |
+| 2026-12-13 | Model returns a fixed chart spec instead of a full ECharts option (§12 #5 closed); its cost in variety noted in the charting block | Owner decision: consistent dashboards and strict JSON output, while keeping as much chart variety as possible |
 
 ## 14. Scaffold acceptance (F000)
 
