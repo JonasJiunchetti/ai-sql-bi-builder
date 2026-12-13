@@ -1,7 +1,7 @@
 # F001: Sample Database
 
 ## Status
-proposed
+done. Evidence: [F001](../evidence/F001/README.md)
 
 ## Source
 Milestone M1 in [`../product.md`](../product.md) (MVP: demos use public sample data loaded into Postgres).

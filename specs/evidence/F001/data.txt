@@ -1,0 +1,34 @@
+ count |    min     |    max     
+-------+------------+------------
+   100 | 2025-12-01 | 2026-11-29
+(1 row)
+
+         attname         |  type   |                                  comment                                  
+-------------------------+---------+---------------------------------------------------------------------------
+ sku                     | text    | Product code, for example SKU0
+ product_type            | text    | One of: cosmetics, haircare, skincare
+ price                   | numeric | Unit price
+ availability            | integer | Availability, 1 to 100
+ number_of_products_sold | integer | Units sold
+ revenue_generated       | numeric | Total revenue of the product
+ customer_demographics   | text    | One of: Female, Male, Non-binary, Unknown
+ stock_levels            | integer | Units in stock
+ lead_times              | integer | Lead time in days. The source does not say how it differs from lead_time
+ order_quantities        | integer | Units ordered
+ shipping_times          | integer | Shipping time in days
+ shipping_carriers       | text    | One of: Carrier A, Carrier B, Carrier C
+ shipping_costs          | numeric | Shipping cost
+ supplier_name           | text    | One of: Supplier 1, Supplier 2, Supplier 3, Supplier 4, Supplier 5
+ location                | text    | City. One of: Bangalore, Chennai, Delhi, Kolkata, Mumbai
+ lead_time               | integer | Lead time in days. The source does not say how it differs from lead_times
+ production_volumes      | integer | Units produced
+ manufacturing_lead_time | integer | Manufacturing lead time in days
+ manufacturing_costs     | numeric | Manufacturing cost
+ inspection_results      | text    | One of: Fail, Pass, Pending
+ defect_rates            | numeric | Defect rate in percent, 0 to 5
+ transportation_modes    | text    | One of: Air, Rail, Road, Sea
+ routes                  | text    | One of: Route A, Route B, Route C
+ costs                   | numeric | Total cost of the product
+ order_date              | date    | Order date. Made up for demos: trends over time mean nothing
+(25 rows)
+

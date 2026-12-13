@@ -36,6 +36,7 @@ Tools
 
 Destructive
   reset-db              Drop the database volume and recreate it (asks for confirmation)
+  reset-sampledb        Drop the sample data volume and load the CSV again (asks for confirmation)
 EOF
 }
 
@@ -162,6 +163,19 @@ case "$cmd" in
     docker volume rm ai-sql-bi-builder_db_data
     compose up -d --wait db
     echo "Database recreated. Run: bin/dev migrate"
+    ;;
+
+  reset-sampledb)
+    require_env
+    read -r -p "This deletes the sample database volume and loads the CSV again. Type 'reset' to continue: " answer || true
+    if [[ "$answer" != "reset" ]]; then
+      echo "Aborted."
+      exit 1
+    fi
+    compose rm -sf sampledb
+    docker volume rm ai-sql-bi-builder_sampledb_data
+    compose up -d --wait sampledb
+    compose logs --no-log-prefix sampledb | grep '^sampledb:' || true
     ;;
 
   *)

@@ -1,0 +1,26 @@
+sample_reader> select current_user, count(*) from supply_chain_products
+ current_user  | count 
+---------------+-------
+ sample_reader |   100
+(1 row)
+
+sample_reader> insert into supply_chain_products (sku) values ('X')
+ERROR:  permission denied for table supply_chain_products
+sample_reader> update supply_chain_products set price=0
+ERROR:  permission denied for table supply_chain_products
+sample_reader> delete from supply_chain_products
+ERROR:  permission denied for table supply_chain_products
+sample_reader> create table t (a int)
+ERROR:  permission denied for schema public
+LINE 1: create table t (a int)
+                     ^
+sample_reader> create temp table t (a int)
+ERROR:  permission denied to create temporary tables in database "sampledb"
+LINE 1: create temp table t (a int)
+                          ^
+sample_reader> select count(*) from supply_chain_products
+ count 
+-------
+   100
+(1 row)
+

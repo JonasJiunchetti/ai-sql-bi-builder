@@ -17,6 +17,10 @@ bin/dev up
 
 Open <http://localhost:8080> (the React app) and <http://localhost:8080/api/health> (API + database check). API docs: <http://localhost:8080/api/docs>.
 
+The demo data is not in the repository: see [`infra/sampledb/README.md`](infra/sampledb/README.md).
+
+After pulling changes, compare your `.env` with `.env.example`: new features add variables.
+
 If port 8080 or 5432 is busy on your machine, change `APP_PORT` / `DB_PORT` in `.env`.
 
 ## `bin/dev` commands
@@ -38,6 +42,7 @@ If port 8080 or 5432 is busy on your machine, change `APP_PORT` / `DB_PORT` in `
 | `bin/dev uv <args>` | uv inside the api container (e.g. `bin/dev uv add httpx`) |
 | `bin/dev npm <args>` | npm inside the web container (e.g. `bin/dev npm install zod`) |
 | `bin/dev reset-db` | Drop the database volume (asks for confirmation) |
+| `bin/dev reset-sampledb` | Reload the sample database (asks for confirmation) |
 
 Without a service argument, `test`, `lint`, `fmt` and `typecheck` run for both api and web.
 

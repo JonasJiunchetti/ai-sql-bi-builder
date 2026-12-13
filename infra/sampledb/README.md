@@ -12,8 +12,20 @@ supply chain, with price, sales, stock, suppliers, shipping, defects and costs.
 2. Add the `Order date` column from the repo root (needs only bash and GNU `date`):
 
 ```bash
-bash infra/sampledb/add-order-date.sh <downloaded.csv> > infra/sampledb/sampledb.csv
+bash infra/sampledb/tools/add-order-date.sh <downloaded.csv> > infra/sampledb/sampledb.csv
 ```
+
+3. Load it. This deletes and recreates only the sample database:
+
+```bash
+bin/dev reset-sampledb
+```
+
+The seed (`10-seed.sh`) runs only when the volume is new. Without the CSV the table is created empty
+and `bin/dev logs sampledb` says so. If the first start failed halfway, run `bin/dev reset-sampledb`.
+
+Scripts placed directly in this folder are run by the Postgres image at first start; keep helper
+scripts in `tools/`.
 
 ## `Order date` is made up
 

@@ -1,0 +1,14 @@
+## services
+SERVICE    STATUS
+api        Up 24 seconds (healthy)
+db         Up 30 seconds (healthy)
+proxy      Up 5 minutes (healthy)
+sampledb   Up 30 seconds (healthy)
+web        Up 30 seconds (healthy)
+## rows in supply_chain_products
+0
+## log
+sampledb: WARNING: sampledb.csv is missing or not readable.
+sampledb: The demo table was created EMPTY. To load the data:
+sampledb:   1. follow infra/sampledb/README.md to create infra/sampledb/sampledb.csv
+sampledb:   2. run: bin/dev reset-sampledb
