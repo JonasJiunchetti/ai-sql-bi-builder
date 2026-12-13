@@ -1,7 +1,7 @@
 # F004: Ask in Plain Language
 
 ## Status
-proposed
+in-progress. Every acceptance criterion passes; the 10-question target is not met for Gemini yet. Evidence: [F004](../evidence/F004/README.md)
 
 ## Source
 Milestone M1 in [`../product.md`](../product.md) ("asks a question in plain language").
@@ -59,6 +59,8 @@ A user types a question and gets the SQL, a short explanation and the result tab
 - API: the full flow with a fake provider, including rejected SQL and failed execution.
 - Web: loading, refusal, edited-SQL mark, provider name.
 - Manual, with real keys: 10 fixed sample questions (totals, filters, ranking, averages, by month, in Portuguese, one unanswerable), each run on both models. **Proposed target: at least 8 of 10 correct per model.** Record the results in this file.
+  - 2026-12-13, Groq `openai/gpt-oss-120b`: 10 of 10.
+  - 2026-12-13, Gemini `gemini-4-hydrogen`: 5 of 10. All 5 answers were correct; the other 5 failed because Gemini was overloaded. To run again: its free tier allows 20 requests per day.
 - `bin/dev test`, `bin/dev lint`, `bin/dev typecheck`.
 
 ## Risks and Open Questions

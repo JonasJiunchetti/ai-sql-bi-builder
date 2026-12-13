@@ -1,0 +1,71 @@
+
+1. What is the total revenue by product type?
+   Groq openai/gpt-oss-120b
+   SQL: SELECT product_type, SUM(revenue_generated) AS total_revenue FROM public.supply_chain_products GROUP BY product_type ORDER BY total_revenue DESC
+   Explanation: The query sums the revenue_generated for each product_type, giving the total revenue per type. It groups by product_type and orders the results from highest to lowest total revenue.
+   Rows: 3 expected: 3 MATCH
+   First rows: [['skincare', '241628.1621330632273'], ['haircare', '174455.3906054623110'], ['cosmetics', '161521.2659994831420']]
+
+2. How many units were sold in total?
+   Groq openai/gpt-oss-120b
+   SQL: SELECT sum(number_of_products_sold) AS total_units_sold FROM public.supply_chain_products
+   Explanation: The query sums the number_of_products_sold column across all rows in the supply_chain_products table, returning the total units sold.
+   Rows: 1 expected: 1 MATCH
+   First rows: [['46099']]
+
+3. How many skincare products failed inspection?
+   Groq openai/gpt-oss-120b
+   SQL: SELECT COUNT(*) AS failed_skincare_count FROM public.supply_chain_products WHERE product_type = 'skincare' AND inspection_results = 'Fail'
+   Explanation: The query counts all rows in the supply_chain_products table where the product_type is skincare and the inspection_results indicate a Fail. The result column is named failed_skincare_count.
+   Rows: 1 expected: 1 MATCH
+   First rows: [['13']]
+
+4. What are the top 5 products by revenue?
+   Groq openai/gpt-oss-120b
+   SQL: SELECT sku, product_type, revenue_generated FROM public.supply_chain_products ORDER BY revenue_generated DESC LIMIT 5
+   Explanation: The query lists the five SKUs with the highest revenue_generated, showing each product's SKU, type, and total revenue. It orders all rows by revenue_generated in descending order and limits the result to the top five.
+   Rows: 5 expected: 5 MATCH
+   First rows: [['SKU51', 'haircare', '9866.465457979697'], ['SKU38', 'cosmetics', '9692.318040218432'], ['SKU31', 'skincare', '9655.135102719398']]
+
+5. What is the average defect rate by supplier?
+   Groq openai/gpt-oss-120b
+   SQL: SELECT supplier_name, round(avg(defect_rates)::numeric,2) AS avg_defect_rate FROM public.supply_chain_products GROUP BY supplier_name ORDER BY avg_defect_rate DESC
+   Explanation: The query calculates the average defect rate for each supplier by averaging the defect_rates column and rounding to two decimals. It groups the results by supplier_name and orders them from highest to lowest average defect rate.
+   Rows: 5 expected: 5 MATCH
+   First rows: [['Supplier 5', '2.67'], ['Supplier 3', '2.47'], ['Supplier 2', '2.36']]
+
+6. What was the revenue by month?
+   Groq openai/gpt-oss-120b
+   SQL: SELECT date_trunc('month', order_date)::date AS month, round(sum(revenue_generated)::numeric, 2) AS revenue FROM public.supply_chain_products GROUP BY month ORDER BY month
+   Explanation: The query aggregates total revenue for each month based on the order_date column. It truncates each order_date to the month, sums revenue_generated, rounds the result to two decimals, and orders the rows chronologically.
+   Rows: 12 expected: 12 DIFFERENT
+   First rows: [['2025-12-01', '65385.85'], ['2026-01-01', '61083.43'], ['2026-02-01', '55665.86']]
+   Expected: [['2025-12-01', '65385.853412375229'], ['2026-01-01', '61083.4314795808735'], ['2026-02-01', '55665.8615136290182'], ['2026-03-01', '34671.3273139688619'], ['2026-04-01', '42832.4675585227225']]
+
+7. Which shipping carrier has the highest average shipping cost?
+   Groq openai/gpt-oss-120b
+   SQL: SELECT shipping_carriers, round(avg(shipping_costs)::numeric,2) AS avg_shipping_cost FROM public.supply_chain_products GROUP BY shipping_carriers ORDER BY avg_shipping_cost DESC LIMIT 1
+   Explanation: The query computes the average shipping_cost for each shipping_carriers value, rounds it to two decimals, and returns the carrier with the highest average. It uses the shipping_carriers and shipping_costs columns from the supply_chain_products table.
+   Rows: 1 expected: 1 MATCH
+   First rows: [['Carrier C', '5.60']]
+
+8. Qual é a receita total por cidade?
+   Groq openai/gpt-oss-120b
+   SQL: SELECT location AS city, round(sum(revenue_generated)::numeric, 2) AS total_revenue FROM public.supply_chain_products GROUP BY location ORDER BY total_revenue DESC
+   Explanation: A consulta soma a coluna revenue_generated para cada cidade (location) e devolve o total arredondado a duas casas decimais. Usa a tabela supply_chain_products e agrupa por location. Os resultados são ordenados do maior para o menor total.
+   Rows: 5 expected: 5 DIFFERENT
+   First rows: [['Mumbai', '137755.03'], ['Kolkata', '137077.55'], ['Chennai', '119142.82']]
+   Expected: [['Mumbai', '137755.0268774693884'], ['Kolkata', '137077.5510053811249'], ['Bangalore', '102601.7238822357634'], ['Chennai', '119142.8157480693965'], ['Delhi', '81027.7012248530071']]
+
+9. Quais produtos têm estoque abaixo de 10 unidades?
+   Groq openai/gpt-oss-120b
+   SQL: SELECT sku, product_type, stock_levels FROM public.supply_chain_products WHERE stock_levels < 10 ORDER BY stock_levels
+   Explanation: A consulta lista o SKU, o tipo de produto e o nível de estoque para todos os produtos cujo estoque está abaixo de 10 unidades, ordenados pelo nível de estoque crescente.
+   Rows: 14 expected: 14 MATCH
+   First rows: [['SKU68', 'haircare', 0], ['SKU34', 'skincare', 1], ['SKU2', 'haircare', 1]]
+
+10. What is the weather today?
+   Groq openai/gpt-oss-120b
+   SQL: None
+   Explanation: The question asks for today's weather, which is not represented in the provided supply_chain_products schema. No columns contain weather data, so a SQL query cannot be generated.
+   MATCH

@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router';
 
 import { Badge } from '../../shared/ui/badge.tsx';
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
-import { SqlRunner } from '../query/SqlRunner.tsx';
+import { AskPanel } from '../questions/AskPanel.tsx';
 import { SchemaView } from './SchemaView.tsx';
 import { useConnections } from './useConnections.ts';
 
@@ -37,7 +37,7 @@ export function ConnectionPage() {
           {connection.database} on {connection.host}
         </p>
       </div>
-      <SqlRunner key={connection.id} connectionId={connection.id} />
+      <AskPanel key={connection.id} connectionId={connection.id} />
       <h2 className="text-lg font-semibold">Tables</h2>
       <SchemaView connectionId={connection.id} />
     </section>

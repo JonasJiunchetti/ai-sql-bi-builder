@@ -13,6 +13,8 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "cryptography>=50.0.0",
     "sqlglot>=30,<31",
+    "groq>=1.7.0",
+    "google-genai>=3.9.0",
 ]
 
 [dependency-groups]
@@ -57,6 +59,7 @@ addopts = "-ra"
 
 [tool.importlinter]
 root_package = "bibuilder"
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Layers: main -> modules -> core"
@@ -73,3 +76,15 @@ layers = [
 name = "Module internals are private"
 type = "private_modules"
 packages_with_private_modules = ["bibuilder"]
+
+[[tool.importlinter.contracts]]
+# Other modules use the LLMProvider interface (docs/foundations.md Part B, LLM provider and SDK).
+name = "Only modules/llm imports the LLM SDKs"
+type = "forbidden"
+source_modules = ["bibuilder"]
+forbidden_modules = ["groq", "google"]
+ignore_imports = [
+    "bibuilder.modules.llm.** -> groq",
+    "bibuilder.modules.llm.** -> google",
+]
+unmatched_ignore_imports_alerting = "none"
