@@ -31,14 +31,19 @@ daily limit was used up by then. The code path is the same; only `GEMINI_MODEL` 
 | Model | Correct | Target (8 of 10) | Output |
 |---|---|---|---|
 | Groq `openai/gpt-oss-120b` | 10 of 10 | Met | [questions-groq.txt](questions-groq.txt) |
-| Gemini `gemini-4-hydrogen` | 5 of 10; the other 5 got no answer | **Not met** | [questions-gemini.txt](questions-gemini.txt) |
+| Gemini `gemini-4-hydrogen`, 2026-12-13 | 5 of 10; the other 5 got no answer | **Not met** | [questions-gemini.txt](questions-gemini.txt) |
+| Gemini `gemini-4-hydrogen`, 2026-12-14 | 0 of 10; no question got an answer | **Not met** | [questions-gemini-run2.txt](questions-gemini-run2.txt) |
 
 - Groq: the script marks questions 6 and 8 as `DIFFERENT` because the model rounded to 2 decimals, as the
   prompt asks for averages but not for totals. The queries are right, so they count as correct. Without them
   the result is 8 of 10.
-- Gemini: the 5 answers it gave are all correct. Direct calls made right after the run got 503 "high demand"
-  and 504 errors. A second run was not possible: the free tier allows 20 requests per day for this model
+- Gemini, first run: the 5 answers it gave are all correct. Direct calls made right after the run got 503 "high demand"
+  and 504 errors. A second run was not possible that day: the free tier allows 20 requests per day for this model
   (from Google's 429 error), and this testing used them.
+- Gemini, second run, 2026-12-14 about 11:00 (UTC-3): every question failed as "not available". A minimal direct
+  call right after it got 503 "This model is currently experiencing high demand", while the model information
+  call with the same key got 200. So the key and the model name work, and the model was overloaded.
+  This run says nothing about the quality of the answers.
 
 ## Security review
 

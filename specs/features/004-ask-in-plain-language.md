@@ -60,7 +60,8 @@ A user types a question and gets the SQL, a short explanation and the result tab
 - Web: loading, refusal, edited-SQL mark, provider name.
 - Manual, with real keys: 10 fixed sample questions (totals, filters, ranking, averages, by month, in Portuguese, one unanswerable), each run on both models. **Proposed target: at least 8 of 10 correct per model.** Record the results in this file.
   - 2026-12-13, Groq `openai/gpt-oss-120b`: 10 of 10.
-  - 2026-12-13, Gemini `gemini-4-hydrogen`: 5 of 10. All 5 answers were correct; the other 5 failed because Gemini was overloaded. To run again: its free tier allows 20 requests per day.
+  - 2026-12-13, Gemini `gemini-4-hydrogen`: 5 of 10. All 5 answers were correct; the other 5 failed because Gemini was overloaded. Its free tier allows 20 requests per day.
+  - 2026-12-14, Gemini `gemini-4-hydrogen`: 0 of 10. Every question failed because Gemini was overloaded (503).
 - `bin/dev test`, `bin/dev lint`, `bin/dev typecheck`.
 
 ## Risks and Open Questions
