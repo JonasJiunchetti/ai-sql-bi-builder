@@ -1,0 +1,55 @@
+
+1. What is the total revenue by product type?
+   Gemini gemini-4-hydrogen
+   SQL: SELECT product_type, SUM(revenue_generated) AS total_revenue FROM public.supply_chain_products GROUP BY product_type ORDER BY total_revenue DESC
+   Explanation: This query calculates the total revenue for each product category by summing the revenue_generated column grouped by product_type in the public.supply_chain_products table. The results are ordered from highest to lowest total revenue.
+   Rows: 3 expected: 3 MATCH
+   First rows: [['skincare', '241628.1621330632273'], ['haircare', '174455.3906054623110'], ['cosmetics', '161521.2659994831420']]
+
+2. How many units were sold in total?
+   Gemini gemini-4-hydrogen
+   SQL: SELECT sum(number_of_products_sold) AS total_units_sold FROM public.supply_chain_products
+   Explanation: This query calculates the total number of units sold across all products by summing the number_of_products_sold column in the supply_chain_products table. It assumes each row represents a distinct product SKU and sums all available rows without any filtering.
+   Rows: 1 expected: 1 MATCH
+   First rows: [['46099']]
+
+3. How many skincare products failed inspection?
+   Gemini gemini-4-hydrogen
+   SQL: SELECT count(*) AS failed_skincare_products FROM public.supply_chain_products WHERE product_type = 'skincare' AND inspection_results = 'Fail'
+   Explanation: This query counts the number of skincare products that failed inspection. It filters the supply_chain_products table where product_type is 'skincare' and inspection_results is 'Fail', assuming each row represents one distinct product SKU.
+   Rows: 1 expected: 1 MATCH
+   First rows: [['13']]
+
+4. What are the top 5 products by revenue?
+   Gemini gemini-4-hydrogen
+   SQL: SELECT sku, product_type, revenue_generated FROM public.supply_chain_products ORDER BY revenue_generated DESC LIMIT 5
+   Explanation: This query identifies the top 5 products with the highest revenue from the supply chain products table. It retrieves each product's SKU, product type, and total revenue generated, sorted from highest to lowest.
+   Rows: 5 expected: 5 MATCH
+   First rows: [['SKU51', 'haircare', '9866.465457979697'], ['SKU38', 'cosmetics', '9692.318040218432'], ['SKU31', 'skincare', '9655.135102719398']]
+
+5. What is the average defect rate by supplier?
+Gemini (gemini-4-hydrogen) failed: Gemini is not available right now.
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+6. What was the revenue by month?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+Gemini (gemini-4-hydrogen) failed: Gemini is not available right now.
+
+7. Which shipping carrier has the highest average shipping cost?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+Gemini (gemini-4-hydrogen) failed: Gemini is not available right now.
+
+8. Qual é a receita total por cidade?
+Gemini (gemini-4-hydrogen) failed: Gemini is not available right now.
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+9. Quais produtos têm estoque abaixo de 10 unidades?
+   Gemini gemini-4-hydrogen
+   SQL: SELECT sku, product_type, stock_levels FROM public.supply_chain_products WHERE stock_levels < 10 ORDER BY stock_levels ASC, sku ASC
+   Explanation: Esta consulta identifica os produtos com estoque inferior a 10 unidades, retornando o código (sku), o tipo de produto (product_type) e o nível de estoque (stock_levels) da tabela public.supply_chain_products. Os resultados são ordenados em ordem crescente de estoque para destacar primeiro os itens mais críticos.
+   Rows: 14 expected: 14 MATCH
+   First rows: [['SKU68', 'haircare', 0], ['SKU2', 'haircare', 1], ['SKU34', 'skincare', 1]]
+
+10. What is the weather today?
+Gemini (gemini-4-hydrogen) failed: Gemini is not available right now.
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}

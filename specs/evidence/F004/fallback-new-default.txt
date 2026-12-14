@@ -1,0 +1,5 @@
+main groq | fallback gemini | gemini model gemini-3.5-flash-lite
+Groq (openai/gpt-oss-120b) failed: Groq did not answer.
+Gemini gemini-3.5-flash-lite
+SELECT product_type, sum(revenue_generated) AS total_revenue FROM supply_chain_products GROUP BY product_type ORDER BY total_revenue DESC
+[['skincare', '241628.1621330632273'], ['haircare', '174455.3906054623110'], ['cosmetics', '161521.2659994831420']]

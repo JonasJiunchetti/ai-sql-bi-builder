@@ -228,3 +228,6 @@ dist/
 *.tsbuildinfo
 .ruff_cache/
 .mypy_cache/
+
+# Sample data with an unconfirmed license (infra/sampledb/README.md)
+infra/sampledb/*.csv

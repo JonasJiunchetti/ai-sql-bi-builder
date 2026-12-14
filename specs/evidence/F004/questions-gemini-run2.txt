@@ -1,0 +1,30 @@
+
+1. What is the total revenue by product type?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+2. How many units were sold in total?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+3. How many skincare products failed inspection?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+4. What are the top 5 products by revenue?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+5. What is the average defect rate by supplier?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+6. What was the revenue by month?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+7. Which shipping carrier has the highest average shipping cost?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+8. Qual é a receita total por cidade?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+9. Quais produtos têm estoque abaixo de 10 unidades?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}
+
+10. What is the weather today?
+   ERROR {'code': 'llm_unavailable', 'message': 'Gemini is not available right now. Try again in a minute.'}

@@ -1,0 +1,6 @@
+NAME                           IMAGE                   COMMAND                  SERVICE    CREATED              STATUS                        PORTS
+ai-sql-bi-builder-api-1        ai-sql-bi-builder-api   "uvicorn bibuilder.m…"   api        18 seconds ago       Up 16 seconds (healthy)       8000/tcp
+ai-sql-bi-builder-db-1         postgres:18             "docker-entrypoint.s…"   db         About a minute ago   Up About a minute (healthy)   127.0.0.1:5432->5432/tcp
+ai-sql-bi-builder-proxy-1      nginx:1.30-alpine       "/docker-entrypoint.…"   proxy      17 seconds ago       Up 10 seconds (healthy)       127.0.0.1:8080->80/tcp
+ai-sql-bi-builder-sampledb-1   postgres:18             "docker-entrypoint.s…"   sampledb   28 seconds ago       Up 27 seconds (healthy)       5432/tcp
+ai-sql-bi-builder-web-1        ai-sql-bi-builder-web   "web-entrypoint npm …"   web        18 seconds ago       Up 16 seconds (healthy)       5173/tcp

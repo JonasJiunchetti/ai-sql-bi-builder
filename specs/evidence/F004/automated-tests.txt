@@ -1,0 +1,74 @@
+== bin/dev lint
+All checks passed!
+47 files already formatted
+
+╔══╗─────────▶╔╗ ╔╗      ╔╗◀───┐
+╚╣╠╝◀─────┐  ╔╝╚╗║║────▶╔╝╚╗   │
+ ║║   ╔══╦══╦╩╗╔╝║║  ╔╦═╩╗╔╝╔═╦══╗
+ ║║╔══╣╔╗║╔╗║╔╣║ ║║ ╔╬╣╔╗║║ ║│║╔═╝
+╔╣╠╣║║║╚╝║╚╝║║║╚╗║╚═╝║║║║║╚╗║═╣║
+╚══╩╩╩╣╔═╩══╩╝╚═╝╚═══╩╩╝╚╩═╩╩═╩╝
+  └──▶║║                    ▲ 
+      ╚╝────────────────────┘
+
+
+---------
+Contracts
+---------
+
+Analyzed 51 files, 131 dependencies.
+------------------------------------
+
+Layers: main -> modules -> core KEPT
+Module internals are private KEPT
+Only modules/llm imports the LLM SDKs KEPT (2 ignored imports)
+
+Contracts: 3 kept, 0 broken.
+Checking formatting...
+All matched files use Prettier code style!
+== bin/dev typecheck
+Success: no issues found in 44 source files
+== bin/dev test
+============================= test session starts ==============================
+platform linux -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0
+cachedir: /home/app/.cache/pytest
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: asyncio-1.5.0, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
+collected 226 items
+
+tests/api/test_connections.py ...............                            [  6%]
+tests/api/test_health.py ..                                              [  7%]
+tests/api/test_query.py .................................                [ 22%]
+tests/api/test_questions.py .............                                [ 27%]
+tests/unit/test_config.py .                                              [ 28%]
+tests/unit/test_connection_crypto.py ....                                [ 30%]
+tests/unit/test_connection_errors.py ...........                         [ 34%]
+tests/unit/test_llm.py ................................................. [ 56%]
+..                                                                       [ 57%]
+tests/unit/test_schema_text.py ....                                      [ 59%]
+tests/unit/test_sqlguard.py ............................................ [ 78%]
+................................................                         [100%]
+
+=============================== warnings summary ===============================
+../opt/venv/lib/python3.14/site-packages/fastapi/telemetry/_api.py:10
+  /opt/venv/lib/python3.14/site-packages/fastapi/telemetry/_api.py:10: DeprecationWarning: The opentelemetry._logs module is deprecated since version 1.46.0 and will be removed in a future release. Use opentelemetry.logs instead.
+    from opentelemetry._logs import Logger, LoggerProvider, SeverityNumber
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 226 passed, 1 warning in 27.06s ========================
+
+ RUN  v5.1.2 /app
+
+ ✓ src/features/health/HealthStatus.test.tsx (2 tests) 38ms
+ ✓ src/features/query/query.test.tsx (7 tests) 288ms
+ ✓ src/features/questions/questions.test.tsx (6 tests) 307ms
+ ✓ src/features/connections/connections.test.tsx (6 tests) 401ms
+
+ Test Files  4 passed (4)
+      Tests  21 passed (21)
+   Start at  13:49:51
+   Duration  1.22s (environment 41%, tests 28%, import 19%, setup 9%, transform 3%)
+

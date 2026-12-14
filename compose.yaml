@@ -57,11 +57,31 @@ services:
       retries: 10
     networks: [internal]
 
+  # Demo data for "Add sample database" (docs/foundations.md Part B). Nothing depends on it.
+  sampledb:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: sampledb
+      POSTGRES_PASSWORD: ${SAMPLEDB_PASSWORD:?Add SAMPLEDB_PASSWORD to .env, see .env.example}
+      SAMPLEDB_READER_PASSWORD: ${SAMPLEDB_READER_PASSWORD:?Add SAMPLEDB_READER_PASSWORD to .env, see .env.example}
+    volumes:
+      - sampledb_data:/var/lib/postgresql
+      - ./infra/sampledb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs the seed listens only on the unix socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "sampledb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    networks: [internal]
+
 networks:
   internal:
 
 volumes:
   db_data:
+  sampledb_data:
   uv_cache:
   web_node_modules:
   npm_cache:

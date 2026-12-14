@@ -1,0 +1,27 @@
+## before
+app volume created: 2026-12-10T21:05:34-03:00; sample volume created: 2026-12-13T09:58:25-03:00; app migration: 0001
+$ echo no | bin/dev reset-sampledb
+Aborted.
+exit: 1
+app volume created: 2026-12-10T21:05:34-03:00; sample volume created: 2026-12-13T09:58:25-03:00
+$ echo reset | bin/dev reset-sampledb
+ Container ai-sql-bi-builder-sampledb-1 Stopping 
+ Container ai-sql-bi-builder-sampledb-1 Stopped 
+Going to remove ai-sql-bi-builder-sampledb-1
+ Container ai-sql-bi-builder-sampledb-1 Removing 
+ Container ai-sql-bi-builder-sampledb-1 Removed 
+ai-sql-bi-builder_sampledb_data
+ Volume ai-sql-bi-builder_sampledb_data Creating 
+ Volume ai-sql-bi-builder_sampledb_data Creating 
+ Volume ai-sql-bi-builder_sampledb_data Created 
+ Volume ai-sql-bi-builder_sampledb_data Created 
+ Container ai-sql-bi-builder-sampledb-1 Creating 
+ Container ai-sql-bi-builder-sampledb-1 Created 
+ Container ai-sql-bi-builder-sampledb-1 Starting 
+ Container ai-sql-bi-builder-sampledb-1 Started 
+ Container ai-sql-bi-builder-sampledb-1 Waiting 
+ Container ai-sql-bi-builder-sampledb-1 Healthy 
+sampledb: demo data loaded.
+exit: 0
+## after
+app volume created: 2026-12-10T21:05:34-03:00; sample volume created: 2026-12-13T09:59:11-03:00; app migration: 0001
