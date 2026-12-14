@@ -33,6 +33,7 @@ daily limit was used up by then. The code path is the same; only `GEMINI_MODEL` 
 | Groq `openai/gpt-oss-120b` | 10 of 10 | Met | [questions-groq.txt](questions-groq.txt) |
 | Gemini `gemini-4-hydrogen`, 2026-12-13 | 5 of 10; the other 5 got no answer | **Not met** | [questions-gemini.txt](questions-gemini.txt) |
 | Gemini `gemini-4-hydrogen`, 2026-12-14 | 0 of 10; no question got an answer | **Not met** | [questions-gemini-run2.txt](questions-gemini-run2.txt) |
+| Gemini `gemini-3.5-flash-lite`, 2026-12-14 (not the configured model) | 8 of 10; the other 2 got no answer | Met | [questions-gemini-flash-lite.txt](questions-gemini-flash-lite.txt) |
 
 - Groq: the script marks questions 6 and 8 as `DIFFERENT` because the model rounded to 2 decimals, as the
   prompt asks for averages but not for totals. The queries are right, so they count as correct. Without them
@@ -44,6 +45,9 @@ daily limit was used up by then. The code path is the same; only `GEMINI_MODEL` 
   call right after it got 503 "This model is currently experiencing high demand", while the model information
   call with the same key got 200. So the key and the model name work, and the model was overloaded.
   This run says nothing about the quality of the answers.
+- `gemini-3.5-flash-lite`: run through a temporary `GEMINI_MODEL` value, to compare it as a fallback. All 8
+  answers are correct; question 8 is marked `DIFFERENT` only because the totals are rounded to 2 decimals, and
+  it is 7 of 10 without it. Questions 1 and 4 failed as "not available" and were both right when asked once more.
 
 ## Security review
 
