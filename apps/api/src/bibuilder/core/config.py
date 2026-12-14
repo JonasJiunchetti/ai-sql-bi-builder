@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr = SecretStr("")
     groq_model: str = "openai/gpt-oss-120b"
     gemini_api_key: SecretStr = SecretStr("")
-    gemini_model: str = "gemini-4-hydrogen"
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     def database_url(self, database: str | None = None) -> str:
         name = database or self.postgres_db

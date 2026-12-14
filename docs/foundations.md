@@ -1,7 +1,7 @@
 ---
 status: approved             # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 ---
 
 # Foundations: ai-sql-bi-builder
@@ -47,7 +47,7 @@ One line per locked decision. This is the first thing every command reads.
 | 21 | Web runtime / package manager | Node.js 26 LTS, npm | A |
 | 22 | DB driver | psycopg 3 (async app + sync Alembic) | A |
 | 23 | API routing | All routes under `/api`, unversioned; streaming same-origin under `/api` | A |
-| 24 | LLM (M1) | Own provider interface; Groq (`groq`, `openai/gpt-oss-120b`) default, Gemini (`google-genai`, `gemini-4-hydrogen`) fallback; no LiteLLM | B |
+| 24 | LLM (M1) | Own provider interface; Groq (`groq`, `openai/gpt-oss-120b`) default, Gemini (`google-genai`, `gemini-3.5-flash-lite`) fallback; no LiteLLM | B |
 | 25 | LLM data rule | Free-tier keys only with sample-data connections; client schemas need a paid tier | B |
 | 26 | Charting (M1) | Apache ECharts 6; the model returns a fixed chart spec, our code builds the ECharts option | B |
 | 27 | UI kit (M1) | shadcn/ui + Tailwind CSS 4; TanStack Table for results | B |
@@ -260,7 +260,7 @@ M1 source (`specs/product.md`): *"A user connects a read-only Postgres database,
 | Item | Value |
 |------|-------|
 | Needed by | M1 ("asks a question in plain language") |
-| Library / service | Own `LLMProvider` interface in `modules/llm/` with one adapter per provider: **Google Gemini** via the official `google-genai` SDK, **Groq** via the official `groq` SDK. Default provider Groq with `openai/gpt-oss-120b`; fallback Gemini with `gemini-4-hydrogen` when the default fails on quota or availability. |
+| Library / service | Own `LLMProvider` interface in `modules/llm/` with one adapter per provider: **Google Gemini** via the official `google-genai` SDK, **Groq** via the official `groq` SDK. Default provider Groq with `openai/gpt-oss-120b`; fallback Gemini with `gemini-3.5-flash-lite` when the default fails on quota or availability. |
 | Version | `google-genai` latest 3.x at implementation (v3.0 switched the default API version to `v1`); `groq` latest 1.x (v1.7.0 seen in Groq's changelog). Both pinned exactly in `uv.lock`. Python 3.14 support is not stated by either project: confirm at `bin/dev uv add`; a failure is a change request. |
 | Why this one | Owner has free API access to both. Own adapter keeps the api provider-agnostic (Claude or OpenAI adapters can be added the same way later) without a third-party routing layer. |
 | Alternatives considered | LiteLLM (rejected: PyPI releases 1.82.7/1.82.8 in March 2026 and 1.107.0 in October 2026 were hijacked to steal credentials; this app holds LLM keys and DB credentials). Anthropic `anthropic` SDK with Claude (not chosen for M1; possible later adapter). |
@@ -269,7 +269,7 @@ M1 source (`specs/product.md`): *"A user connects a read-only Postgres database,
 | Impacts: compose | None. api reaches the providers over outbound HTTPS. |
 | Impacts: network | No new route or port. M1 returns the answer in one JSON response; streaming under `/api` (§7.2) is not part of M1. |
 | Impacts: repo tree | `apps/api/src/bibuilder/modules/llm/` (interface, `gemini.py`, `groq.py` adapters, prompt templates). |
-| Config / env vars | `LLM_PROVIDER=groq`, `LLM_FALLBACK_PROVIDER=gemini` (empty disables fallback), `GROQ_API_KEY`, `GROQ_MODEL=openai/gpt-oss-120b`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-4-hydrogen`, `LLM_TIER=free` (`free` or `paid`). Keys only in `.env`; `.env.example` holds placeholders. |
+| Config / env vars | `LLM_PROVIDER=groq`, `LLM_FALLBACK_PROVIDER=gemini` (empty disables fallback), `GROQ_API_KEY`, `GROQ_MODEL=openai/gpt-oss-120b`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `LLM_TIER=free` (`free` or `paid`). Keys only in `.env`; `.env.example` holds placeholders. |
 | Constraints | (1) Other modules call only the `LLMProvider` interface, never an SDK directly (import-linter contract). (2) The model returns structured output (SQL + chart spec + short explanation) validated against a Pydantic schema; invalid output is an error shown to the user, never executed. (3) **Free tiers for sample data only:** Gemini's free tier lets Google use prompts and responses for product improvement, with human review. While `LLM_TIER=free`, the api refuses to send the schema or question of any connection not marked as sample data. Client schemas need `LLM_TIER=paid` with a paid key. (4) Keys and prompts containing schema are never logged. (5) Free-tier rate limits are per model and change often; a quota error triggers the fallback once, then surfaces as a clear error. (6) Groq's free limits for `openai/gpt-oss-120b` (checked 2026-12-13) are 30 requests/min, 1,000/day, 8K tokens/min and 200K tokens/day, so prompts send a compact schema. (7) Groq strict structured output needs every field `required` and `additionalProperties: false`, and excludes streaming and tool use. |
 
 ### Capability: User database connections (read-only Postgres)
@@ -406,6 +406,7 @@ M1 source (`specs/product.md`): *"A user connects a read-only Postgres database,
 | 2026-12-13 | LLM order changed to Groq `openai/gpt-oss-120b` first, Gemini `gemini-4-hydrogen` fallback (§12 #3 closed) | Owner decision: strict JSON schema, published free limits, no prompt retention by default |
 | 2026-12-13 | M1 dataset chosen: supply-chain CSV with a made-up `Order date`, not committed (§12 #4 closed); §12 #5 opened | Owner decision; license unconfirmed and the repo is public |
 | 2026-12-13 | Model returns a fixed chart spec instead of a full ECharts option (§12 #5 closed); its cost in variety noted in the charting block | Owner decision: consistent dashboards and strict JSON output, while keeping as much chart variety as possible |
+| 2026-12-14 | Gemini fallback model changed from `gemini-4-hydrogen` to `gemini-3.5-flash-lite` | Owner decision: on the 10 F004 questions `gemini-4-hydrogen` was overloaded (5 of 10, then 0 of 10) and its free tier allows 20 requests/day; `gemini-3.5-flash-lite` got 8 of 10, with no wrong answer. Evidence: `specs/evidence/F004/` |
 
 ## 14. Scaffold acceptance (F000)
 

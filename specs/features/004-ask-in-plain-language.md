@@ -1,7 +1,7 @@
 # F004: Ask in Plain Language
 
 ## Status
-in-progress. Every acceptance criterion passes; the 10-question target is not met for Gemini yet. Evidence: [F004](../evidence/F004/README.md)
+done. Evidence: [F004](../evidence/F004/README.md)
 
 ## Source
 Milestone M1 in [`../product.md`](../product.md) ("asks a question in plain language").
@@ -62,7 +62,7 @@ A user types a question and gets the SQL, a short explanation and the result tab
   - 2026-12-13, Groq `openai/gpt-oss-120b`: 10 of 10.
   - 2026-12-13, Gemini `gemini-4-hydrogen`: 5 of 10. All 5 answers were correct; the other 5 failed because Gemini was overloaded. Its free tier allows 20 requests per day.
   - 2026-12-14, Gemini `gemini-4-hydrogen`: 0 of 10. Every question failed because Gemini was overloaded (503).
-  - 2026-12-14, Gemini `gemini-3.5-flash-lite` (a candidate, not the configured model): 8 of 10. All 8 answers were correct; the other 2 got no answer, and were right when asked once more.
+  - 2026-12-14, Gemini `gemini-3.5-flash-lite` (the fallback since this run): 8 of 10. All 8 answers were correct; the other 2 got no answer, and were right when asked once more.
 - `bin/dev test`, `bin/dev lint`, `bin/dev typecheck`.
 
 ## Risks and Open Questions
