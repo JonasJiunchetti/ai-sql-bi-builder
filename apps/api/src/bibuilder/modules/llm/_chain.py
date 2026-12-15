@@ -2,6 +2,7 @@
 
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 from fastapi import status
 
@@ -26,6 +27,8 @@ class Answer:
     explanation: str
     provider: str
     model: str
+    chart: Any = None
+    """Unchecked: see SqlAnswer.chart."""
 
 
 class ProviderChain:
@@ -57,7 +60,7 @@ async def _ask(provider: LLMProvider, question: str, schema: str) -> Answer:
         # Our own messages only: no prompt, key or provider text.
         logger.warning("%s (%s) failed: %s", provider.name, provider.model, error)
         raise
-    return Answer(answer.sql, answer.explanation, provider.name, provider.model)
+    return Answer(answer.sql, answer.explanation, provider.name, provider.model, answer.chart)
 
 
 def _unavailable(message: str) -> ApiError:

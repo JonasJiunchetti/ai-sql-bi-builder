@@ -20,6 +20,8 @@ const answer = (changes: Partial<QuestionAnswer> = {}): QuestionAnswer => ({
   model: 'gemini-x',
   result,
   error: null,
+  chart: null,
+  chart_note: null,
   ...changes,
 });
 

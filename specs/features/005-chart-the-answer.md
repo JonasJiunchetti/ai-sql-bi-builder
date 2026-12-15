@@ -1,7 +1,7 @@
 # F005: Chart the Answer
 
 ## Status
-proposed
+done
 
 ## Source
 Milestone M1 in [`../product.md`](../product.md) ("and a chart").

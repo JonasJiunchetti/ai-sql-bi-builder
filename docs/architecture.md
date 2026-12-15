@@ -25,7 +25,7 @@ There is no example yet of an ORM model, a write endpoint, an error body, or cli
 |---|---|---|
 | `connections` | Stored connections, password encryption, schema introspection, read-only executor | `sqlguard` |
 | `sqlguard` | Pure functions: SQL text in, guarded query or rejection out | none |
-| `llm` | `LLMProvider` interface, Groq and Gemini adapters, fallback | none |
+| `llm` | `LLMProvider` interface, Groq and Gemini adapters, fallback | `charts` (spec schema only) |
 | `charts` | Chart spec schema and its validation against result columns | none |
 | `questions` | Orchestrates question → SQL → result → chart | all of the above |
 

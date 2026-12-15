@@ -22,11 +22,12 @@ class FakeProvider:
 
     def __init__(self) -> None:
         self.sql: str | None = "select name from customers order by id"
+        self.chart: object = None
         self.calls: list[tuple[str, str]] = []
 
     async def write_sql(self, question: str, schema: str) -> SqlAnswer:
         self.calls.append((question, schema))
-        return SqlAnswer(sql=self.sql, explanation="Lists the names.")
+        return SqlAnswer(sql=self.sql, explanation="Lists the names.", chart=self.chart)
 
 
 @pytest.fixture
@@ -160,3 +161,45 @@ async def test_question_length(asking: AsyncClient, question: str) -> None:
 
 async def test_unknown_connection(asking: AsyncClient) -> None:
     assert (await _ask(asking, 999_999)).status_code == 404
+
+
+BY_TYPE_SQL = "select * from (values ('A', 10.5), ('B', 20)) as t(product_type, revenue)"
+BAR = {"type": "bar", "x": "product_type", "y": ["revenue"], "series": None, "title": "Revenue"}
+
+
+async def test_a_fitting_chart_comes_with_the_result(
+    asking: AsyncClient, target_database: Details, fake: FakeProvider
+) -> None:
+    fake.sql, fake.chart = BY_TYPE_SQL, BAR
+    body = (await _ask(asking, await _connect(asking, target_database, is_sample=True))).json()
+    assert body["result"]["rows"] == [["A", "10.5"], ["B", "20"]]
+    assert (body["chart"], body["chart_note"]) == (BAR, None)
+
+
+@pytest.mark.parametrize(
+    ("chart", "note"),
+    [
+        (None, "No chart fits"),
+        (BAR | {"x": "missing"}, "does not match"),
+        (BAR | {"y": ["product_type"]}, "does not match"),
+        ("bar", "does not match"),
+    ],
+)
+async def test_without_a_fitting_chart_the_table_comes_with_a_note(
+    asking: AsyncClient, target_database: Details, fake: FakeProvider, chart: object, note: str
+) -> None:
+    fake.sql, fake.chart = BY_TYPE_SQL, chart
+    response = await _ask(asking, await _connect(asking, target_database, is_sample=True))
+    body = response.json()
+    assert response.status_code == 200
+    assert body["result"]["rows"] and body["chart"] is None
+    assert note in body["chart_note"]
+
+
+async def test_no_chart_and_no_note_when_nothing_ran(
+    asking: AsyncClient, target_database: Details, fake: FakeProvider
+) -> None:
+    fake.sql, fake.chart = "select nothing from customers", BAR
+    body = (await _ask(asking, await _connect(asking, target_database, is_sample=True))).json()
+    assert body["error"]["code"] == "query_failed"
+    assert (body["chart"], body["chart_note"]) == (None, None)

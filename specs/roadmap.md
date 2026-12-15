@@ -7,6 +7,6 @@
 | F002 | Connect a database | M1 | High | F001 | done | [F002](features/002-connect-a-database.md) |
 | F003 | Run safe SQL | M1 | High | F002 | done | [F003](features/003-run-safe-sql.md) |
 | F004 | Ask in plain language | M1 | High | F003 | done | [F004](features/004-ask-in-plain-language.md) |
-| F005 | Chart the answer | M1 | High | F004 | proposed | [F005](features/005-chart-the-answer.md) |
+| F005 | Chart the answer | M1 | High | F004 | done | [F005](features/005-chart-the-answer.md) |
 
 Shared technical decisions: [architecture](../docs/architecture.md).

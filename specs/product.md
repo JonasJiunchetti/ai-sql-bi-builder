@@ -38,7 +38,7 @@ We'll know we're right when **a contact uses a saved dashboard in their weekly o
 <!-- Business outcomes in delivery order. Status: pending | in-progress | complete -->
 | # | Milestone | Outcome | Status | Plan |
 |---|---|---|---|---|
-| M1 | Ask and see | A user connects a read-only Postgres database, asks a question in plain language, and sees the SQL, a result table and a chart | in-progress | F001, F002, F003, F004, F005 |
+| M1 | Ask and see | A user connects a read-only Postgres database, asks a question in plain language, and sees the SQL, a result table and a chart | complete | F001, F002, F003, F004, F005 |
 | M2 | Save and reuse | A user saves charts into a dashboard template that reruns on current data whenever it's opened | pending | — |
 | M3 | Learn from approval | Users approve or reject generated charts and dashboards, and later output follows the company's preferences | pending | — |
 | M4 | Share with decision-makers | Executives open saved dashboards with their own login and viewer access, without building anything | pending | — |

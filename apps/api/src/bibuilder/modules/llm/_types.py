@@ -4,6 +4,8 @@ from typing import Annotated, Any, Protocol
 
 from pydantic import BaseModel, StringConstraints, ValidationError, field_validator
 
+from bibuilder.modules.charts import SPEC_JSON_SCHEMA
+
 # Enough for two providers plus a query before nginx cuts the request (docs/architecture.md).
 TIMEOUT_S = 20
 
@@ -13,8 +15,9 @@ ANSWER_SCHEMA: dict[str, Any] = {
     "properties": {
         "sql": {"type": ["string", "null"]},
         "explanation": {"type": "string"},
+        "chart": SPEC_JSON_SCHEMA,
     },
-    "required": ["sql", "explanation"],
+    "required": ["sql", "explanation", "chart"],
     "additionalProperties": False,
 }
 
@@ -46,6 +49,9 @@ class SqlAnswer(BaseModel):
     explanation: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5_000)
     ]
+    chart: Any = None
+    """The suggested chart as the model wrote it. Checked by the charts module once the query
+    ran, so a wrong chart never costs the answer."""
 
     @field_validator("sql")
     @classmethod
