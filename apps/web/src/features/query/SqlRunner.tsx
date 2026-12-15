@@ -2,6 +2,8 @@ import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 
 import { ApiError } from '../../shared/api/client.ts';
+import { ResultChart } from '../../shared/charts/ResultChart.tsx';
+import type { ChartSpec, ChartType } from '../../shared/charts/types.ts';
 import { Button } from '../../shared/ui/button.tsx';
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
 import { Label } from '../../shared/ui/label.tsx';
@@ -17,6 +19,9 @@ interface SqlRunnerProps {
         sql: string | null;
         result: QueryResult | null;
         error: { code: string; message: string } | null;
+        /** Present when the SQL answers a question. */
+        chart?: ChartSpec | null;
+        chart_note?: string | null;
       }
     | undefined;
   onRun?: (sql: string) => void;
@@ -25,6 +30,7 @@ interface SqlRunnerProps {
 export function SqlRunner({ connectionId, initial, onRun }: SqlRunnerProps) {
   const form = useRef<HTMLFormElement>(null);
   const [sql, setSql] = useState(initial?.sql ?? '');
+  const [chartType, setChartType] = useState<ChartType | null>(null);
   const run = useMutation({ mutationFn: (text: string) => runSql(connectionId, text) });
 
   function submit(event: FormEvent) {
@@ -71,6 +77,16 @@ export function SqlRunner({ connectionId, initial, onRun }: SqlRunnerProps) {
       {error && <ErrorMessage error={error} />}
       {result && (
         <>
+          {/* A rerun keeps the chart while its columns are still in the result. */}
+          {initial?.chart !== undefined && (
+            <ResultChart
+              spec={initial.chart}
+              note={initial.chart_note ?? null}
+              data={result}
+              chosen={chartType}
+              onChoose={setChartType}
+            />
+          )}
           {/* A new result starts unsorted. */}
           <ResultTable key={run.submittedAt} result={result} />
           <details className="text-sm">

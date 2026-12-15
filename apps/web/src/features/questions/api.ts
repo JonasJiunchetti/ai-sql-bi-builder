@@ -1,4 +1,5 @@
 import { postJson } from '../../shared/api/client.ts';
+import type { ChartSpec } from '../../shared/charts/types.ts';
 import type { QueryResult } from '../query/api.ts';
 
 export interface QuestionAnswer {
@@ -10,6 +11,10 @@ export interface QuestionAnswer {
   result: QueryResult | null;
   /** Why the SQL was rejected or failed. */
   error: { code: string; message: string } | null;
+  /** Checked against the result. Null when nothing ran or no chart fits. */
+  chart: ChartSpec | null;
+  /** Why a result has no chart. */
+  chart_note: string | null;
 }
 
 export const askQuestion = (connectionId: number, question: string) =>

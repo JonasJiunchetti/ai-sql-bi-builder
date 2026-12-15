@@ -101,6 +101,22 @@ async def test_reads_the_answer(stub: Stub, name: str) -> None:
 
 
 @both
+async def test_asks_for_a_chart_and_passes_it_on_unchecked(stub: Stub, name: str) -> None:
+    chart = {"type": "bar", "x": "k", "y": ["v"], "series": None, "title": "T"}
+    stub.body = reply(name, json.dumps({"sql": "select 1", "explanation": "One.", "chart": chart}))
+    assert (await provider(name).write_sql("q", "s")).chart == chart
+    assert '"chart"' in json.dumps(stub.requests[0])
+
+
+@both
+@pytest.mark.parametrize("chart", ["nonsense", 3, {"type": "radar"}, None])
+async def test_a_wrong_chart_never_costs_the_answer(stub: Stub, name: str, chart: object) -> None:
+    stub.body = reply(name, json.dumps({"sql": "select 1", "explanation": "One.", "chart": chart}))
+    answer = await provider(name).write_sql("q", "s")
+    assert (answer.sql, answer.chart) == ("select 1", chart)
+
+
+@both
 @pytest.mark.parametrize(
     "text",
     [
