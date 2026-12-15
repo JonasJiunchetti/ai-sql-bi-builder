@@ -8,5 +8,8 @@
 | F003 | Run safe SQL | M1 | High | F002 | done | [F003](features/003-run-safe-sql.md) |
 | F004 | Ask in plain language | M1 | High | F003 | done | [F004](features/004-ask-in-plain-language.md) |
 | F005 | Chart the answer | M1 | High | F004 | done | [F005](features/005-chart-the-answer.md) |
+| F006 | Save and open dashboards | M2 | High | F003, F005 | proposed | [F006](features/006-save-and-open-dashboards.md) |
+| F007 | Arrange a dashboard | M2 | High | F006 | proposed | [F007](features/007-arrange-a-dashboard.md) |
+| F008 | Filter a dashboard by date | M2 | Medium | F006 | proposed | [F008](features/008-filter-a-dashboard-by-date.md) |
 
 Shared technical decisions: [architecture](../docs/architecture.md).
