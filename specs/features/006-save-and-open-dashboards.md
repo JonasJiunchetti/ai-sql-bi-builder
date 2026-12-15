@@ -1,7 +1,7 @@
 # F006: Save and Open Dashboards
 
 ## Status
-proposed
+done
 
 ## Source
 Milestone M2 in [`../product.md`](../product.md) ("saves charts into a dashboard template that reruns on current data whenever it's opened").
