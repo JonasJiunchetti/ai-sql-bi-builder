@@ -49,8 +49,8 @@ async def create_sample_connection(session: Session) -> ConnectionOut:
 
 
 @router.delete("/{connection_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_connection(connection_id: int, session: Session) -> None:
-    await _service.delete(session, connection_id)
+async def delete_connection(connection_id: int, session: Session, force: bool = False) -> None:
+    await _service.delete(session, connection_id, force=force)
 
 
 @router.get("/{connection_id}/schema")

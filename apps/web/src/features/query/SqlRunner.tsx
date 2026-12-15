@@ -2,12 +2,14 @@ import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 
 import { ApiError } from '../../shared/api/client.ts';
+import { drawnType } from '../../shared/charts/fit.ts';
 import { ResultChart } from '../../shared/charts/ResultChart.tsx';
 import type { ChartSpec, ChartType } from '../../shared/charts/types.ts';
 import { Button } from '../../shared/ui/button.tsx';
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
 import { Label } from '../../shared/ui/label.tsx';
 import { Textarea } from '../../shared/ui/textarea.tsx';
+import { SaveToDashboard } from '../dashboards/SaveToDashboard.tsx';
 import { type QueryResult, runSql } from './api.ts';
 import { ResultTable } from './ResultTable.tsx';
 
@@ -43,6 +45,10 @@ export function SqlRunner({ connectionId, initial, onRun }: SqlRunnerProps) {
   const firstError = initial?.error && new ApiError(422, initial.error.message, initial.error.code);
   const error = run.isIdle ? firstError : run.error;
   const result = run.isIdle ? initial?.result : run.data;
+  // The SQL behind the result on screen, which is what a dashboard saves.
+  const ranSql = run.isIdle ? (initial?.sql ?? null) : run.variables;
+  const shownType = initial?.chart && result ? drawnType(initial.chart, result, chartType) : null;
+  const savedSpec = initial?.chart && shownType ? { ...initial.chart, type: shownType } : null;
 
   return (
     <div className="grid gap-4">
@@ -85,6 +91,14 @@ export function SqlRunner({ connectionId, initial, onRun }: SqlRunnerProps) {
               data={result}
               chosen={chartType}
               onChoose={setChartType}
+            />
+          )}
+          {ranSql !== null && !run.isPending && (
+            <SaveToDashboard
+              connectionId={connectionId}
+              sql={ranSql}
+              spec={savedSpec}
+              edited={sql.trim() !== ranSql.trim()}
             />
           )}
           {/* A new result starts unsorted. */}

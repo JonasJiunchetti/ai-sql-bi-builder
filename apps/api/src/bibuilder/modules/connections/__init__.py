@@ -6,13 +6,16 @@ from bibuilder.modules.connections._router import router
 from bibuilder.modules.connections._schemas import DatabaseSchema, QueryResult
 from bibuilder.modules.connections._service import details_of
 from bibuilder.modules.connections._service import get as get_connection
+from bibuilder.modules.connections._usage import ConnectionUser, register_usage
 
 __all__ = [
+    "ConnectionUser",
     "DatabaseSchema",
     "QueryResult",
     "details_of",
     "get_connection",
     "read_schema",
+    "register_usage",
     "router",
     "run_query",
 ]

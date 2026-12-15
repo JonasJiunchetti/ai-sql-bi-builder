@@ -23,8 +23,13 @@ function Note({ children }: { children: string }) {
   );
 }
 
-function Canvas(props: { type: Exclude<ChartType, 'kpi'>; spec: ChartSpec; data: ChartData }) {
-  const { type, spec, data } = props;
+function Canvas(props: {
+  type: Exclude<ChartType, 'kpi'>;
+  spec: ChartSpec;
+  data: ChartData;
+  fill: boolean;
+}) {
+  const { type, spec, data, fill } = props;
   const option = useMemo(() => {
     const columns = resolveColumns(spec, data);
     return columns ? BUILDERS[type](data, columns) : {};
@@ -35,7 +40,7 @@ function Canvas(props: { type: Exclude<ChartType, 'kpi'>; spec: ChartSpec; data:
       ref={element}
       role="img"
       aria-label={`${LABELS[type]} chart: ${spec.title}`}
-      className="h-80 w-full min-w-0"
+      className={fill ? 'h-full min-h-32 w-full min-w-0' : 'h-80 w-full min-w-0'}
     />
   );
 }
@@ -65,15 +70,46 @@ interface ResultChartProps {
   onChoose: (type: ChartType) => void;
 }
 
+interface CompactProps {
+  spec: ChartSpec | null;
+  note: string | null;
+  data: ChartData;
+  /** A dashboard tile: the saved type only, no title or type buttons, and the chart fills it. */
+  compact: true;
+}
+
 /** The chart above the result table. It never hides the table: without a chart it says why. */
-export function ResultChart({ spec, note, data, chosen, onChoose }: ResultChartProps) {
+export function ResultChart(props: ResultChartProps | CompactProps) {
+  const { spec, note, data } = props;
+  const compact = 'compact' in props;
   if (!spec) return note ? <Note>{note}</Note> : null;
 
-  const type = drawnType(spec, data, chosen);
+  const type = drawnType(spec, data, compact ? null : props.chosen);
   if (!type)
     return <Note>This result no longer has the chart's columns, so it is shown as a table.</Note>;
   const available = fittingTypes(spec, data);
   const count = data.rows.length;
+  const drawing =
+    count === 0 ? (
+      <Note>There are no rows to draw.</Note>
+    ) : type === 'kpi' ? (
+      <Kpi spec={spec} data={data} />
+    ) : (
+      <Canvas type={type} spec={spec} data={data} fill={compact} />
+    );
+  const truncation = data.truncated && (
+    <p role="status" className="text-sm font-medium">
+      Only the first {count.toLocaleString('en')} rows are shown; the result has more.
+    </p>
+  );
+
+  if (compact)
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-2">
+        <div className="min-h-0 flex-1">{drawing}</div>
+        {truncation}
+      </div>
+    );
 
   return (
     <section aria-label="Chart" className="grid gap-3 rounded-lg border p-4">
@@ -89,25 +125,15 @@ export function ResultChart({ spec, note, data, chosen, onChoose }: ResultChartP
               aria-pressed={option === type}
               disabled={!available.has(option)}
               title={available.has(option) ? undefined : 'Does not fit this result'}
-              onClick={() => onChoose(option)}
+              onClick={() => props.onChoose(option)}
             >
               {LABELS[option]}
             </Button>
           ))}
         </div>
       </div>
-      {count === 0 ? (
-        <Note>There are no rows to draw.</Note>
-      ) : type === 'kpi' ? (
-        <Kpi spec={spec} data={data} />
-      ) : (
-        <Canvas type={type} spec={spec} data={data} />
-      )}
-      {data.truncated && (
-        <p role="status" className="text-sm font-medium">
-          Only the first {count.toLocaleString('en')} rows are shown; the result has more.
-        </p>
-      )}
+      {drawing}
+      {truncation}
     </section>
   );
 }

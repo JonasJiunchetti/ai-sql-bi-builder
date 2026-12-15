@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bibuilder.core.config import get_settings
 from bibuilder.core.errors import ApiError
-from bibuilder.modules.connections import _crypto, _target
+from bibuilder.modules.connections import _crypto, _target, _usage
 from bibuilder.modules.connections._models import Connection
 from bibuilder.modules.connections._schemas import ConnectionCreate, ConnectionDetails
 
@@ -97,6 +97,32 @@ async def create_sample(session: AsyncSession) -> Connection:
     )
 
 
-async def delete(session: AsyncSession, connection_id: int) -> None:
-    await session.delete(await get(session, connection_id))
+async def delete(session: AsyncSession, connection_id: int, *, force: bool) -> None:
+    """Without `force`, a connection that something uses is kept and the refusal lists the users.
+    With it, the database cascade removes them in the same transaction."""
+    # The row lock makes anything that starts using the connection meanwhile wait for this delete.
+    connection = await session.get(Connection, connection_id, with_for_update=True)
+    if connection is None:
+        await get(session, connection_id)  # raises the usual 404
+        return
+    if not force and (users := await _usage.users_of(session, connection_id)):
+        name = connection.name  # the rollback expires the row
+        await session.rollback()
+        raise _in_use(name, users)
+    await session.delete(connection)
     await session.commit()
+
+
+def _in_use(name: str, users: dict[str, list[_usage.ConnectionUser]]) -> ApiError:
+    listed = [f'"{user.name}"' for group in users.values() for user in group]
+    noun = "dashboard" if len(listed) == 1 else "dashboards"
+    return ApiError(
+        status.HTTP_409_CONFLICT,
+        "connection_in_use",
+        f'"{name}" is used by {len(listed)} {noun}: {", ".join(listed)}. '
+        f"Deleting it also deletes the {noun} and their charts.",
+        extra={
+            kind: [{"id": user.id, "name": user.name} for user in group]
+            for kind, group in users.items()
+        },
+    )

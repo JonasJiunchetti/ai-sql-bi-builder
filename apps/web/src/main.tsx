@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './app/App.tsx';
+import 'react-grid-layout/css/styles.css';
 import './app/index.css';
 
 const root = document.getElementById('root');
