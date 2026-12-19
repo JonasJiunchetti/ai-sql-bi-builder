@@ -14,6 +14,7 @@ from bibuilder.modules.dashboards._schemas import (
     DashboardList,
     DashboardOut,
     DashboardRename,
+    LayoutUpdate,
 )
 
 router = APIRouter(prefix="/dashboards", tags=["dashboards"])
@@ -61,3 +62,9 @@ async def remove_chart(dashboard_id: int, chart_id: int, session: Session) -> No
 @router.post("/{dashboard_id}/charts/{chart_id}/run")
 async def run_chart(dashboard_id: int, chart_id: int, session: Session) -> ChartRun:
     return await _service.run_chart(session, dashboard_id, chart_id)
+
+
+@router.put("/{dashboard_id}/layout")
+async def save_layout(dashboard_id: int, data: LayoutUpdate, session: Session) -> DashboardDetail:
+    """Positions, titles and chart types of every chart, saved together or not at all."""
+    return await _service.save_layout(session, dashboard_id, data)

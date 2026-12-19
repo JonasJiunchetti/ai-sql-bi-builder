@@ -80,6 +80,8 @@ export const postJson = <T>(path: string, body?: unknown, init?: RequestInit) =>
 
 export const patchJson = <T>(path: string, body: unknown) => sendJson<T>('PATCH', path, body);
 
+export const putJson = <T>(path: string, body: unknown) => sendJson<T>('PUT', path, body);
+
 export async function deleteResource(path: string): Promise<void> {
   await request(path, { method: 'DELETE' });
 }

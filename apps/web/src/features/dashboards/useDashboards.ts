@@ -9,6 +9,8 @@ import {
   type NewChart,
   removeChart,
   renameDashboard,
+  saveLayout,
+  type TileUpdate,
 } from './api.ts';
 
 export const DASHBOARDS_KEY = ['dashboards'];
@@ -51,3 +53,14 @@ export const useRemoveChart = () =>
   useDashboardsMutation(({ id, chartId }: { id: number; chartId: number }) =>
     removeChart(id, chartId),
   );
+
+/** The saved dashboard replaces the cached one at once, so the grid does not jump back while
+ * it is fetched again. */
+export function useSaveLayout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, charts }: { id: number; charts: TileUpdate[] }) => saveLayout(id, charts),
+    onSuccess: (saved) => queryClient.setQueryData([...DASHBOARDS_KEY, saved.id], saved),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: DASHBOARDS_KEY }),
+  });
+}

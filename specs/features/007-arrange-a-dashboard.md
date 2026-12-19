@@ -1,7 +1,7 @@
 # F007: Arrange a Dashboard
 
 ## Status
-proposed
+done
 
 ## Source
 Milestone M2 in [`../product.md`](../product.md) ("saves charts into a dashboard template"). The owner decided at `/plan-dev M2` that charts are dragged and resized.
@@ -28,7 +28,7 @@ A user lays out a dashboard the way they will present it, by moving and resizing
   - every chart of the dashboard appears exactly once, with no unknown ids;
   - values are integers within the limits in FR-4, with `x + w <= 12`;
   - tiles do not overlap.
-- A chart type change is checked by the api against the chart's last result columns, with the F005 rules. A type that does not fit is refused.
+- A chart type change is checked by the api with the F005 rules against the columns of a fresh run of the chart's SQL (results are never stored, so the api reruns it on save). A type that does not fit, or a query that cannot run, is refused.
 - Dashboard edits do not change the dashboard's connection or its SQL.
 
 ## Acceptance Criteria

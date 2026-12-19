@@ -1,9 +1,9 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
-from bibuilder.modules.charts import ChartSpec
+from bibuilder.modules.charts import ChartSpec, ChartType
 from bibuilder.modules.connections import QueryResult
 
 MAX_CHARTS = 24
@@ -56,6 +56,25 @@ class ChartOut(BaseModel):
     y: int
     w: int
     h: int
+
+
+class TileUpdate(BaseModel):
+    """Where a chart sits, and optionally its new title and chart type. Integers only: the
+    layout rules (bounds, no overlap) are checked by the service, with one clear message."""
+
+    id: StrictInt
+    x: StrictInt
+    y: StrictInt
+    w: StrictInt
+    h: StrictInt
+    title: _Title | None = None
+    chart_type: ChartType | None = None
+    """Checked against the chart's current result before it is saved."""
+
+
+class LayoutUpdate(BaseModel):
+    charts: Annotated[list[TileUpdate], Field(max_length=MAX_CHARTS)]
+    """Every chart of the dashboard, exactly once."""
 
 
 class DashboardDetail(DashboardOut):

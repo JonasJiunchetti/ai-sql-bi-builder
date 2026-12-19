@@ -342,3 +342,178 @@ describe('deleting a connection that dashboards use', () => {
     await waitFor(() => expect(sent('DELETE /api/connections/7?force=true')).toHaveLength(1));
   });
 });
+
+describe('arranging a dashboard', () => {
+  // jsdom lays nothing out, so the grid reads the width it is given here.
+  const windowWidth = (width: number) =>
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+  afterEach(() => vi.restoreAllMocks());
+
+  const twoTiles: DashboardDetail = {
+    ...weekly,
+    chart_count: 2,
+    charts: [
+      saved({ id: 1, title: 'Revenue' }),
+      saved({ id: 2, title: 'Orders', x: 6, chart_spec: null }),
+    ],
+  };
+  const routes = (layout?: Handler) => ({
+    ...basics([weekly]),
+    'GET /api/dashboards/3': () => Response.json(twoTiles),
+    'POST /api/dashboards/3/charts/1/run': () =>
+      Response.json({ result: byType, error: null, chart: bar, chart_note: null }),
+    'POST /api/dashboards/3/charts/2/run': () =>
+      Response.json({ result: byType, error: null, chart: null, chart_note: null }),
+    ...(layout ? { 'PUT /api/dashboards/3/layout': layout } : {}),
+  });
+
+  it('moves nothing in view mode, and Done without a change saves nothing', async () => {
+    windowWidth(1200);
+    window.history.pushState({}, '', '/dashboards/3');
+    const sent = mockApi(routes());
+    render(<App />);
+
+    const revenue = await screen.findByRole('article', { name: 'Revenue' });
+    expect(within(revenue).queryByLabelText('Move Revenue')).not.toBeInTheDocument();
+    expect(within(revenue).getByRole('button', { name: 'Remove Revenue' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
+    expect(within(revenue).getByLabelText('Move Revenue')).toBeInTheDocument();
+    // Removing, renaming, deleting and refreshing wait until editing is over.
+    expect(
+      within(revenue).queryByRole('button', { name: 'Remove Revenue' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(await screen.findByRole('button', { name: 'Edit layout' })).toBeInTheDocument();
+    expect(sent('PUT /api/dashboards/3/layout')).toHaveLength(0);
+  });
+
+  it('offers only the chart types the result fits, and saves a new title and type on Done', async () => {
+    windowWidth(1200);
+    window.history.pushState({}, '', '/dashboards/3');
+    const sent = mockApi(
+      routes(() =>
+        Response.json({
+          ...twoTiles,
+          charts: [
+            saved({
+              id: 1,
+              title: 'Income',
+              chart_spec: { ...bar, type: 'line', title: 'Income' },
+            }),
+            twoTiles.charts[1],
+          ],
+        }),
+      ),
+    );
+    render(<App />);
+
+    const revenue = await screen.findByRole('article', { name: 'Revenue' });
+    await within(revenue).findByRole('img', { name: 'Bar chart: Revenue' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
+    fireEvent.click(within(revenue).getByRole('button', { name: 'Edit Revenue' }));
+    const dialog = await screen.findByRole('dialog');
+    // Two rows of text and numbers: no single KPI value and no numeric x axis.
+    expect(within(dialog).getByRole('button', { name: 'KPI' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Scatter' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Bar' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Income' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Line' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // The tile shows the change at once; nothing is saved before Done.
+    const income = screen.getByRole('article', { name: 'Income' });
+    expect(within(income).getByRole('img', { name: 'Line chart: Revenue' })).toBeInTheDocument();
+    expect(sent('PUT /api/dashboards/3/layout')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(sent('PUT /api/dashboards/3/layout')).toHaveLength(1));
+    expect(sent('PUT /api/dashboards/3/layout')[0]).toEqual({
+      charts: [
+        { id: 1, x: 0, y: 0, w: 6, h: 4, title: 'Income', chart_type: 'line' },
+        { id: 2, x: 6, y: 0, w: 6, h: 4 },
+      ],
+    });
+    expect(await screen.findByRole('button', { name: 'Edit layout' })).toBeInTheDocument();
+  });
+
+  it('a table tile has a title but no chart type', async () => {
+    windowWidth(1200);
+    window.history.pushState({}, '', '/dashboards/3');
+    mockApi(routes());
+    render(<App />);
+    const orders = await screen.findByRole('article', { name: 'Orders' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
+    fireEvent.click(within(orders).getByRole('button', { name: 'Edit Orders' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/is a table, so it has no chart type/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Line' })).not.toBeInTheDocument();
+  });
+
+  it('Cancel puts back the saved titles', async () => {
+    windowWidth(1200);
+    window.history.pushState({}, '', '/dashboards/3');
+    const sent = mockApi(routes());
+    render(<App />);
+    const revenue = await screen.findByRole('article', { name: 'Revenue' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
+    fireEvent.click(within(revenue).getByRole('button', { name: 'Edit Revenue' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Income' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByRole('article', { name: 'Income' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('article', { name: 'Revenue' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit layout' })).toBeInTheDocument();
+    expect(sent('PUT /api/dashboards/3/layout')).toHaveLength(0);
+  });
+
+  it('a refused save shows why and keeps the changes in edit mode', async () => {
+    windowWidth(1200);
+    window.history.pushState({}, '', '/dashboards/3');
+    mockApi(
+      routes(() =>
+        Response.json(
+          {
+            detail: {
+              code: 'chart_type_not_fit',
+              message: '“Revenue”: a line chart does not fit its result.',
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    render(<App />);
+    const revenue = await screen.findByRole('article', { name: 'Revenue' });
+    await within(revenue).findByRole('img', { name: 'Bar chart: Revenue' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
+    fireEvent.click(within(revenue).getByRole('button', { name: 'Edit Revenue' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Line' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(await screen.findByText(/a line chart does not fit its result/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    expect(within(revenue).getByRole('img', { name: 'Line chart: Revenue' })).toBeInTheDocument();
+  });
+
+  it('a narrow window stacks the tiles and offers no editing', async () => {
+    windowWidth(500);
+    window.history.pushState({}, '', '/dashboards/3');
+    mockApi(routes());
+    render(<App />);
+    expect(await screen.findByRole('article', { name: 'Revenue' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit layout' })).not.toBeInTheDocument();
+  });
+});
