@@ -1,7 +1,7 @@
 ---
 status: approved             # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 ---
 
 # Foundations: ai-sql-bi-builder
@@ -55,6 +55,9 @@ One line per locked decision. This is the first thing every command reads.
 | 29 | SQL guard (M1) | sqlglot: one SELECT only, deny-list, LIMIT injected | B |
 | 30 | Sample data (M1) | `sampledb` service (`postgres:18`), seeded from `infra/sampledb/`, read-only `sample_reader` role | B |
 | 31 | Web routing / data (M1) | React Router 8 (SPA mode), TanStack Query 5; ECharts via own hook | B |
+| 32 | Dashboard grid (M2) | react-grid-layout 2.x; stored layout is plain `{i, x, y, w, h}` | B |
+| 33 | Date-range picker (M2) | shadcn Calendar (range) + Popover, with react-day-picker 10 and date-fns 4 | B |
+| 34 | Date filter (M2) | sqlglot injects the range into the `WHERE` of the saved SQL; guard reruns after the rewrite | B |
 
 ---
 
@@ -358,6 +361,59 @@ M1 source (`specs/product.md`): *"A user connects a read-only Postgres database,
 | Config / env vars | None. |
 | Constraints | shadcn commands run through `bin/dev npm` (e.g. `bin/dev npm exec shadcn add ...`), never on the host. Generated components follow the §10 lint and format rules. |
 
+M2 source (`specs/product.md`): *"A user saves charts into a dashboard template that reruns on current data whenever it's opened."* The owner decided, at `/plan-dev M2`: charts are dragged and resized on the dashboard; each dashboard uses one fixed connection; one date range filters every chart; deleting a connection that dashboards use needs a force option. Storing dashboards uses the app database (core), so it is not a capability. Approval, sharing and logins (M3, M4) are not decided here.
+
+### Capability: Dashboard grid (drag and resize)
+
+| Item | Value |
+|------|-------|
+| Needed by | M2 ("saves charts into a dashboard template"; owner decision: drag-and-resize layout) |
+| Library / service | **react-grid-layout** (React component, layout as plain JSON items `{i, x, y, w, h}`), with its responsive variant for window widths. |
+| Version | 2.x (2.4.0 latest on npm, checked 2026-12-15). Peer dependency `react >= 16.3`; v2 requires React 18+ and states no React 19 limit, but no explicit React 19 statement either: confirm at `bin/dev npm install`, a failure is a change request. Exact version in `package-lock.json`. |
+| Why this one | Owner choice. Made for React, typed, and its layout is plain data the api can store and return as is. |
+| Alternatives considered | gridstack 14.1.1 (framework-agnostic; its React wrapper was just rewritten in 14.x, so less proven). A fixed ordered grid without a library (no drag or resize, rejected by the owner). |
+| Status | [LOCKED] (owner choice) |
+| Impacts: Dockerfile | None (npm package in the `web_node_modules` volume). |
+| Impacts: compose | None. |
+| Impacts: network | None. Dashboard routes are new `/api/...` endpoints under the existing rule. |
+| Impacts: repo tree | `apps/web/src/features/dashboards/` (dashboard page and grid). The library's CSS is imported once in `apps/web/src/app/`. |
+| Config / env vars | None. |
+| Constraints | (1) The stored layout holds only grid positions and sizes, never library-specific options, so the library can be replaced without a data migration. (2) The api validates the layout (known chart ids, non-negative integers, width within the grid's column count) before saving it. (3) Each grid cell draws a chart with the existing `shared/charts` hook and theme, and the chart resizes when its cell does. (4) Editing the layout is a mode the user turns on, so dragging never happens by accident while presenting. |
+
+### Capability: Date-range picker (web)
+
+| Item | Value |
+|------|-------|
+| Needed by | M2 (owner decision: one date range filters every chart on a dashboard) |
+| Library / service | shadcn/ui **Calendar** (range mode) in a **Popover**, added with the shadcn CLI. This brings **react-day-picker** and **date-fns**. |
+| Version | react-day-picker 10.x (10.0.3 latest on npm, checked 2026-12-15, peer `react >= 16.8`); date-fns 4.x (4.4.0). Whatever the shadcn CLI installs at implementation, exact in `package-lock.json`. |
+| Why this one | Owner choice. Fits the locked UI kit (shadcn/ui + Tailwind) and supports range selection out of the box. |
+| Alternatives considered | Two native `<input type="date">` fields (no dependency, but look different in each browser and have no presets). |
+| Status | [LOCKED] (owner choice) |
+| Impacts: Dockerfile | None. |
+| Impacts: compose | None. |
+| Impacts: network | None. |
+| Impacts: repo tree | `apps/web/src/shared/ui/calendar.tsx` and `popover.tsx` (shadcn components). |
+| Config / env vars | None. |
+| Constraints | (1) shadcn commands run through `bin/dev npm` (Web app shell block). (2) The picker sends whole dates (`YYYY-MM-DD`) and the range is half-open: start included, end included as a whole day (the api filters `< end + 1 day`). (3) date-fns is used only for display and picker logic; the api never relies on browser time zones. |
+
+### Capability: Date filter injected into saved SQL
+
+| Item | Value |
+|------|-------|
+| Needed by | M2 (owner decision: one date range filters every chart) |
+| Library / service | Existing **sqlglot** (SQL guard block). A pure function in `modules/sqlguard/` adds the date condition to the `WHERE` of the query level where the chosen table column is read, so the filter applies before aggregation. |
+| Version | Same as the SQL guard block (30.x). |
+| Why this one | Owner choice: inject into `WHERE` instead of wrapping the query, so a chart can be filtered by a date column it does not output (e.g. revenue by product for one quarter). sqlglot already parses every query, so the condition is added on the syntax tree, not by string editing. |
+| Alternatives considered | Wrapping the saved SQL as a subquery and filtering its output (simpler, works for any SELECT, but only when the date is an output column and only after aggregation; rejected by the owner). |
+| Status | [LOCKED] (owner choice) |
+| Impacts: Dockerfile | None. |
+| Impacts: compose | None. |
+| Impacts: network | None. |
+| Impacts: repo tree | `apps/api/src/bibuilder/modules/sqlguard/` (new pure function next to the guard, unit-tested). |
+| Config / env vars | None. |
+| Constraints | (1) The rewritten SQL goes through the full guard again; the executor still accepts only the guarded-query type. (2) The dates come from the request as validated `date` values and enter the tree as typed literals built by sqlglot, never by string concatenation. (3) Each saved chart names its date column as `table.column`, checked against the connection schema when saved. (4) When the condition cannot be placed safely (the table is not read, appears more than once, or sits in a set operation the function does not handle), the chart runs unfiltered and shows a visible note that the date range does not apply to it; it never fails silently and never guesses. (5) Only `sqlguard` imports sqlglot. |
+
 ---
 
 # PART C: Cross-cutting (core, decided before the PRD)
@@ -407,6 +463,8 @@ M1 source (`specs/product.md`): *"A user connects a read-only Postgres database,
 | 2026-12-13 | M1 dataset chosen: supply-chain CSV with a made-up `Order date`, not committed (§12 #4 closed); §12 #5 opened | Owner decision; license unconfirmed and the repo is public |
 | 2026-12-13 | Model returns a fixed chart spec instead of a full ECharts option (§12 #5 closed); its cost in variety noted in the charting block | Owner decision: consistent dashboards and strict JSON output, while keeping as much chart variety as possible |
 | 2026-12-14 | Gemini fallback model changed from `gemini-4-hydrogen` to `gemini-3.5-flash-lite` | Owner decision: on the 10 F004 questions `gemini-4-hydrogen` was overloaded (5 of 10, then 0 of 10) and its free tier allows 20 requests/day; `gemini-3.5-flash-lite` got 8 of 10, with no wrong answer. Evidence: `specs/evidence/F004/` |
+| 2026-12-15 | Part B for M2: dashboard grid (react-grid-layout), date-range picker (shadcn Calendar), date filter injected into saved SQL with sqlglot | `/plan-foundations --capabilities M2`, after the owner chose drag-and-resize, a dashboard-wide date range and `WHERE` injection at `/plan-dev M2` |
+| 2026-12-15 | All M2 Part B items, constraints included, approved and locked | Owner approval at review |
 
 ## 14. Scaffold acceptance (F000)
 

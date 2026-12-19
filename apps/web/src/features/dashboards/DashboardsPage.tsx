@@ -1,0 +1,45 @@
+import { LayoutDashboardIcon } from 'lucide-react';
+import { Link } from 'react-router';
+
+import { ErrorMessage } from '../../shared/ui/error-message.tsx';
+import { useDashboards } from './useDashboards.ts';
+
+export function DashboardsPage() {
+  const { data, error, isPending } = useDashboards();
+  return (
+    <section className="grid gap-5">
+      <h1 className="text-2xl font-semibold">Dashboards</h1>
+      {isPending && <p role="status">Loading dashboards…</p>}
+      {error && <ErrorMessage error={error} />}
+      {data?.length === 0 && (
+        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
+          <p className="font-medium text-foreground">No dashboards yet</p>
+          <p className="text-sm">
+            Run a query on a connection, then choose “Save to dashboard” under its result.
+          </p>
+        </div>
+      )}
+      {data && data.length > 0 && (
+        <ul className="divide-y rounded-lg border">
+          {data.map((dashboard) => (
+            <li key={dashboard.id} className="flex items-center gap-3 px-4 py-3">
+              <LayoutDashboardIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <Link
+                  to={`/dashboards/${dashboard.id}`}
+                  className="truncate font-medium underline-offset-4 hover:underline"
+                >
+                  {dashboard.name}
+                </Link>
+                <p className="truncate text-sm text-muted-foreground">
+                  On {dashboard.connection_name} ·{' '}
+                  {dashboard.chart_count === 1 ? '1 chart' : `${dashboard.chart_count} charts`}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -1,4 +1,4 @@
-import { deleteResource, getJson, postJson } from '../../shared/api/client.ts';
+import { ApiError, deleteResource, getJson, postJson } from '../../shared/api/client.ts';
 
 export type TlsMode = 'disable' | 'prefer' | 'require';
 
@@ -49,5 +49,19 @@ export const createConnection = (data: NewConnection) => postJson<Connection>('/
 export const testConnection = (data: ConnectionDetails) =>
   postJson<{ status: 'ok' }>('/connections/test', data);
 export const addSampleConnection = () => postJson<Connection>('/connections/sample');
-export const deleteConnection = (id: number) => deleteResource(`/connections/${id}`);
+/** With `force`, the dashboards on the connection are deleted too (F006). */
+export const deleteConnection = ({ id, force = false }: { id: number; force?: boolean }) =>
+  deleteResource(`/connections/${id}${force ? '?force=true' : ''}`);
 export const getSchema = (id: number) => getJson<{ tables: Table[] }>(`/connections/${id}/schema`);
+
+export interface ConnectionUser {
+  id: number;
+  name: string;
+}
+
+/** The dashboards a `connection_in_use` refusal lists, or null for any other error. */
+export function dashboardsUsing(error: Error | null): ConnectionUser[] | null {
+  if (!(error instanceof ApiError) || error.code !== 'connection_in_use') return null;
+  const listed = error.detail.dashboards;
+  return Array.isArray(listed) ? (listed as ConnectionUser[]) : [];
+}

@@ -3,7 +3,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-import bibuilder.modules.connections  # noqa: F401  (registers its tables on Base.metadata)
+import bibuilder.modules.connections
+import bibuilder.modules.dashboards  # noqa: F401
 from bibuilder.core.config import get_settings
 from bibuilder.core.db import Base
 

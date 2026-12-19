@@ -2,7 +2,7 @@
 
 Decisions that several features share and that [foundations](foundations.md) does not already cover. Stack, containers, network, conventions and capabilities live there and are not repeated here.
 
-Tags: **Observed** (already in the repo), **Proposed** (new in the M1 plan, approved together with it).
+Tags: **Observed** (already in the repo), **Proposed** (new in the M1 plan, approved together with it), **Proposed (M2)** (new in the M2 plan, awaiting approval).
 
 ## Observed conventions
 
@@ -65,7 +65,28 @@ question ─▶ questions ─▶ llm ─▶ sqlguard ─▶ connections (read-on
 - Every feature passes `bin/dev test`, `bin/dev lint` and `bin/dev typecheck`.
 - Answer quality is checked by hand with a fixed question set ([F004](../specs/features/004-ask-in-plain-language.md)).
 
+## Dashboards (Proposed (M2))
+
+The data rule above, "the app database stores connections only", becomes "connections and dashboards" with M2. Everything else in it still holds.
+
+| Module (api) | Responsibility | Uses |
+|---|---|---|
+| `dashboards` | Dashboards, saved charts and their layout; reruns a saved chart (date range, then guard, then executor, then chart check) | `connections`, `sqlguard`, `charts` |
+| `sqlguard` (extended) | Also returns the tables a SQL text reads, and adds a date range to the `WHERE` (F008). Still pure functions, and still the only importer of sqlglot. | none |
+
+- **Stored, and never more:** for each chart, its SQL text as written, its chart spec, title, grid position and optional date column. Result rows, and the SQL with the date range added, are never stored or logged.
+- **A rerun is a query, not a question.** No AI call, so the free-tier rule (F004) does not apply. Every rerun goes through the guard again.
+- **One tile, one request.** The dashboard page loads the structure once. Each tile then calls `POST /api/dashboards/{id}/charts/{chart_id}/run` on its own, so a slow or broken tile does not block the others. The web runs at most 4 at a time. Each request keeps the [time budget](#api-conventions-proposed): one query of at most 15 s.
+- **Connection usage hook.** `dashboards` depends on `connections`, so `connections` must not import `dashboards`, because the import-linter layers forbid it. `connections` instead exposes a way to register "who uses this connection" functions. `main.create_app()` registers the `dashboards` one.
+  - `DELETE /api/connections/{id}` asks every registered function. If any dashboard uses the connection, the delete is refused with `409 connection_in_use`, listing those dashboards.
+  - `?force=true` deletes anyway, and the database cascade (`ON DELETE CASCADE`) removes the dashboards in the same transaction.
+- **Error body extension.** An error may carry one extra field named for its code, for example `dashboards` on `connection_in_use`. `ApiError` gains an optional `extra` mapping, and the web `ApiError` keeps the whole `detail` so a page can read it. `code` and `message` stay as they are.
+- **Layout data.** Positions sit on a 12-column grid as integers `x, y, w, h`. The api validates them (bounds, no overlap, every chart exactly once). Settings specific to react-grid-layout are never stored (foundations Part B, "Dashboard grid").
+- **Date range.** `from` and `to` are whole dates, both included. The added condition is `col >= from AND col < to + 1 day`. Where it cannot be placed safely, the tile runs unfiltered with a note. The rules are in [F008](../specs/features/008-filter-a-dashboard-by-date.md).
+
 ## To validate
 
 - `groq`, `google-genai` and `sqlglot` on Python 3.14: confirmed when they are added. A failure is a foundations change.
 - Whether schema alone, without values, gives good enough SQL: measured in F004.
+- react-grid-layout on React 19 (foundations gives no explicit statement): confirmed when F006 installs it.
+- Whether the safe-placement rule for the date range covers the queries contacts actually save: noted per tile in F008, then reviewed after the first demos.

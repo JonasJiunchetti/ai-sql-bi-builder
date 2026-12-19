@@ -31,4 +31,14 @@ function useListMutation<Input, Output>(mutationFn: (input: Input) => Promise<Ou
 
 export const useCreateConnection = () => useListMutation(createConnection);
 export const useAddSample = () => useListMutation(() => addSampleConnection());
-export const useDeleteConnection = () => useListMutation(deleteConnection);
+export function useDeleteConnection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteConnection,
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      // A forced delete takes the connection's dashboards with it.
+      await queryClient.invalidateQueries({ queryKey: ['dashboards'] });
+    },
+  });
+}

@@ -6,6 +6,8 @@ import { Badge } from '../../shared/ui/badge.tsx';
 import { Button } from '../../shared/ui/button.tsx';
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
 import { ConnectionForm } from './ConnectionForm.tsx';
+import { dashboardsUsing } from './api.ts';
+import { ConnectionInUse } from './ConnectionInUse.tsx';
 import { DeleteConnectionButton } from './DeleteConnectionButton.tsx';
 import { useAddSample, useConnections, useDeleteConnection } from './useConnections.ts';
 
@@ -15,7 +17,9 @@ export function ConnectionsPage() {
   const remove = useDeleteConnection();
   const [adding, setAdding] = useState(false);
 
-  const actionError = addSample.error ?? remove.error;
+  const inUse = dashboardsUsing(remove.error);
+  const refused = inUse && data?.connections.find((c) => c.id === remove.variables?.id);
+  const actionError = addSample.error ?? (inUse ? null : remove.error);
   return (
     <section className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -37,6 +41,14 @@ export function ConnectionsPage() {
       </div>
 
       {actionError && <ErrorMessage error={actionError} />}
+      {inUse && refused && (
+        <ConnectionInUse
+          name={refused.name}
+          dashboards={inUse}
+          disabled={remove.isPending}
+          onForce={() => remove.mutate({ id: refused.id, force: true })}
+        />
+      )}
       {adding && <ConnectionForm onDone={() => setAdding(false)} />}
 
       {isPending && <p role="status">Loading connections…</p>}
@@ -68,7 +80,7 @@ export function ConnectionsPage() {
               </div>
               <DeleteConnectionButton
                 connection={connection}
-                onConfirm={() => remove.mutate(connection.id)}
+                onConfirm={() => remove.mutate({ id: connection.id })}
                 disabled={remove.isPending}
               />
             </li>
