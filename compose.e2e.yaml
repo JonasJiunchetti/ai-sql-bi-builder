@@ -22,6 +22,14 @@ services:
     # No host port: the dev db publishes 5432 and the e2e one is only reached over the network.
     ports: !reset []
 
+  sampledb:
+    # Only the seed script and the fixture: the tests assert the fixture's values, so a local
+    # infra/sampledb/sampledb.csv must not be loaded here.
+    volumes: !override
+      - sampledb_data:/var/lib/postgresql
+      - ./infra/sampledb/10-seed.sh:/docker-entrypoint-initdb.d/10-seed.sh:ro
+      - ./infra/sampledb/fixtures:/docker-entrypoint-initdb.d/fixtures:ro
+
   e2e:
     profiles: [e2e]
     image: mcr.microsoft.com/playwright:v1.66.1-noble
