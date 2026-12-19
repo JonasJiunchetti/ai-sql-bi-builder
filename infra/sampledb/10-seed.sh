@@ -4,6 +4,7 @@
 set -euo pipefail
 
 csv=/docker-entrypoint-initdb.d/sampledb.csv
+fixture=/docker-entrypoint-initdb.d/fixtures/sampledb.fixture.csv
 expected_header='Product type,SKU,Price,Availability,Number of products sold,Revenue generated,Customer demographics,Stock levels,Lead times,Order quantities,Shipping times,Shipping carriers,Shipping costs,Supplier name,Location,Lead time,Production volumes,Manufacturing lead time,Manufacturing costs,Inspection results,Defect rates,Transportation modes,Routes,Costs,Order date'
 
 : "${SAMPLEDB_READER_PASSWORD:?is not set}"
@@ -87,14 +88,20 @@ sampledb:   2. run: bin/dev reset-sampledb
 EOF
 }
 
-if [[ ! -r $csv ]]; then
+# The real dataset when present, else the small synthetic one that is committed (CI and e2e).
+if [[ -r $csv ]]; then
+  echo "sampledb: loading $csv"
+elif [[ -r $fixture ]]; then
+  csv=$fixture
+  echo "sampledb: sampledb.csv not found, loading the synthetic fixture $fixture"
+else
   empty_table "sampledb.csv is missing or not readable."
   exit 0
 fi
 
 IFS= read -r header < "$csv" || true
 if [[ ${header%$'\r'} != "$expected_header" ]]; then
-  empty_table "sampledb.csv does not have the expected columns (is 'Order date' missing?)."
+  empty_table "$(basename "$csv") does not have the expected columns (is 'Order date' missing?)."
   exit 0
 fi
 
@@ -102,4 +109,4 @@ run_psql <<SQL
 \copy supply_chain_products (product_type, sku, price, availability, number_of_products_sold, revenue_generated, customer_demographics, stock_levels, lead_times, order_quantities, shipping_times, shipping_carriers, shipping_costs, supplier_name, location, lead_time, production_volumes, manufacturing_lead_time, manufacturing_costs, inspection_results, defect_rates, transportation_modes, routes, costs, order_date) FROM '$csv' WITH (FORMAT csv, HEADER true)
 ANALYZE supply_chain_products;
 SQL
-echo "sampledb: demo data loaded."
+echo "sampledb: demo data loaded from $csv."

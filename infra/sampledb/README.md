@@ -21,11 +21,20 @@ bash infra/sampledb/tools/add-order-date.sh <downloaded.csv> > infra/sampledb/sa
 bin/dev reset-sampledb
 ```
 
-The seed (`10-seed.sh`) runs only when the volume is new. Without the CSV the table is created empty
-and `bin/dev logs sampledb` says so. If the first start failed halfway, run `bin/dev reset-sampledb`.
+The seed (`10-seed.sh`) runs only when the volume is new. Without `sampledb.csv` it loads the small
+synthetic `fixtures/sampledb.fixture.csv` instead (see below) and logs which file it used
+(`bin/dev logs sampledb`). If neither file is readable or the header is wrong, the table is created
+empty and the log says so. If the first start failed halfway, run `bin/dev reset-sampledb`.
 
 Scripts placed directly in this folder are run by the Postgres image at first start; keep helper
 scripts in `tools/`.
+
+## CI / e2e fixture
+
+`fixtures/sampledb.fixture.csv` is committed: 12 made-up rows (3 cosmetics, 4 haircare, 5 skincare)
+with the same columns as the real file. It is written for this repository and holds nothing from
+`sampledb.csv`. CI has no copy of the real dataset, so e2e tests run against the fixture. Revenue
+totals by product type: cosmetics 3500.75, haircare 8500.75, skincare 20001.00.
 
 ## `Order date` is made up
 
