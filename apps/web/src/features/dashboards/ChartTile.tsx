@@ -1,8 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { Trash2Icon } from 'lucide-react';
-import { useState } from 'react';
+import { GripVerticalIcon, Settings2Icon, Trash2Icon } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 
+import { fittingTypes } from '../../shared/charts/fit.ts';
 import { ResultChart } from '../../shared/charts/ResultChart.tsx';
+import {
+  CHART_TYPES,
+  type ChartData,
+  type ChartSpec,
+  type ChartType,
+} from '../../shared/charts/types.ts';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,24 +22,54 @@ import {
   AlertDialogTrigger,
 } from '../../shared/ui/alert-dialog.tsx';
 import { Button } from '../../shared/ui/button.tsx';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '../../shared/ui/dialog.tsx';
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
+import { Input } from '../../shared/ui/input.tsx';
+import { Label } from '../../shared/ui/label.tsx';
 import { ResultTable } from '../query/ResultTable.tsx';
-import { runChart, type SavedChart } from './api.ts';
+import { MAX_TITLE, runChart, type SavedChart } from './api.ts';
 import { limitTileRuns } from './limit.ts';
 
 type View = 'chart' | 'table' | 'sql';
 
+/** The class of the grip a tile is dragged by in edit mode; the rest of the tile stays clickable. */
+export const DRAG_HANDLE = 'tile-drag-handle';
+
+const TYPE_NAMES: Record<ChartType, string> = {
+  bar: 'Bar',
+  line: 'Line',
+  area: 'Area',
+  pie: 'Pie',
+  scatter: 'Scatter',
+  kpi: 'KPI',
+};
+
 interface Props {
   dashboardId: number;
+  /** The chart with any unsaved title applied. */
   chart: SavedChart;
+  /** A type picked in edit mode and not saved yet. */
+  draftType?: ChartType | undefined;
   /** Changes on Refresh, so every tile runs again. */
   round: number;
+  editing: boolean;
+  onEdit: (change: { title: string; chart_type?: ChartType }) => void;
   onRemove: () => void;
   removing: boolean;
 }
 
 /** One saved chart. It runs on its own, so a slow or broken tile does not hold up the others. */
-export function ChartTile({ dashboardId, chart, round, onRemove, removing }: Props) {
+export function ChartTile(props: Props) {
+  const { dashboardId, chart, draftType, round, editing, onEdit, onRemove, removing } = props;
   const run = useQuery({
     queryKey: ['dashboard-run', dashboardId, chart.id, round],
     queryFn: ({ signal }) => limitTileRuns(() => runChart(dashboardId, chart.id, signal)),
@@ -45,6 +82,8 @@ export function ChartTile({ dashboardId, chart, round, onRemove, removing }: Pro
   const drawable = outcome?.chart != null;
   const view = picked ?? (drawable ? 'chart' : 'table');
   const views: View[] = drawable ? ['chart', 'table', 'sql'] : ['table', 'sql'];
+  // The run's spec already has the pie-to-bar fallback; an unsaved type replaces its type only.
+  const spec = outcome?.chart && draftType ? { ...outcome.chart, type: draftType } : outcome?.chart;
 
   return (
     <article
@@ -52,6 +91,15 @@ export function ChartTile({ dashboardId, chart, round, onRemove, removing }: Pro
       className="flex h-full min-h-0 flex-col gap-2 rounded-lg border bg-background p-3"
     >
       <header className="flex items-center gap-2">
+        {editing && (
+          <span
+            className={`${DRAG_HANDLE} -ml-1 cursor-grab touch-none text-muted-foreground active:cursor-grabbing`}
+            aria-label={`Move ${chart.title}`}
+            title="Drag to move"
+          >
+            <GripVerticalIcon className="size-4" aria-hidden />
+          </span>
+        )}
         <h2 className="min-w-0 flex-1 truncate text-sm font-medium" title={chart.title}>
           {chart.title}
         </h2>
@@ -69,7 +117,16 @@ export function ChartTile({ dashboardId, chart, round, onRemove, removing }: Pro
             </Button>
           ))}
         </div>
-        <RemoveChart title={chart.title} onConfirm={onRemove} disabled={removing} />
+        {editing ? (
+          <EditTile
+            title={chart.title}
+            spec={spec ?? null}
+            data={outcome?.result ?? null}
+            onSave={onEdit}
+          />
+        ) : (
+          <RemoveChart title={chart.title} onConfirm={onRemove} disabled={removing} />
+        )}
       </header>
       <div className="min-h-0 flex-1 overflow-auto">
         {view === 'sql' ? (
@@ -84,7 +141,7 @@ export function ChartTile({ dashboardId, chart, round, onRemove, removing }: Pro
           <ErrorMessage error={new Error(outcome.error.message)} />
         ) : outcome?.result ? (
           view === 'chart' ? (
-            <ResultChart spec={outcome.chart} note={null} data={outcome.result} compact />
+            <ResultChart spec={spec ?? null} note={null} data={outcome.result} compact />
           ) : (
             <div className="grid gap-2">
               {outcome.chart_note && (
@@ -98,6 +155,114 @@ export function ChartTile({ dashboardId, chart, round, onRemove, removing }: Pro
         ) : null}
       </div>
     </article>
+  );
+}
+
+interface EditTileProps {
+  title: string;
+  /** What the tile draws now, or null for a table tile. */
+  spec: ChartSpec | null;
+  /** The latest run; types are offered only once the tile has data to check them against. */
+  data: ChartData | null;
+  onSave: (change: { title: string; chart_type?: ChartType }) => void;
+}
+
+/** Title and chart type of one tile. Types the result cannot be drawn as are shown but disabled. */
+function EditTile({ title: current, spec, data, onSave }: EditTileProps) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState(current);
+  const [type, setType] = useState<ChartType | null>(spec?.type ?? null);
+  const fitting = spec && data ? fittingTypes(spec, data) : new Set<ChartType>();
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    onSave(
+      type && spec && type !== spec.type
+        ? { title: trimmed, chart_type: type }
+        : { title: trimmed },
+    );
+    setOpen(false);
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          setTitle(current);
+          setType(spec?.type ?? null);
+        }
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label={`Edit ${current}`}>
+          <Settings2Icon />
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>Edit tile</DialogTitle>
+            <DialogDescription>
+              Changes are kept with the layout when you click Done.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor="tile-title">Title</Label>
+            <Input
+              id="tile-title"
+              value={title}
+              maxLength={MAX_TITLE}
+              required
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </div>
+          {spec ? (
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 text-sm font-medium">Chart type</legend>
+              <div className="flex flex-wrap gap-1">
+                {CHART_TYPES.map((option) => (
+                  <Button
+                    key={option}
+                    type="button"
+                    size="sm"
+                    variant={option === type ? 'secondary' : 'outline'}
+                    aria-pressed={option === type}
+                    disabled={!fitting.has(option)}
+                    title={fitting.has(option) ? undefined : 'This result cannot be drawn this way'}
+                    onClick={() => setType(option)}
+                  >
+                    {TYPE_NAMES[option]}
+                  </Button>
+                ))}
+              </div>
+              {!data && (
+                <p className="text-sm text-muted-foreground">
+                  The type can be changed once the chart has run.
+                </p>
+              )}
+            </fieldset>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              This tile is a table, so it has no chart type.
+            </p>
+          )}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button type="submit" disabled={!title.trim()}>
+              Apply
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

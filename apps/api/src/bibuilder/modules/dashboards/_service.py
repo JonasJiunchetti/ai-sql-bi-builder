@@ -10,8 +10,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bibuilder.core.config import get_settings
 from bibuilder.core.errors import ApiError
 from bibuilder.modules import charts
-from bibuilder.modules.connections import ConnectionUser, details_of, get_connection, run_query
-from bibuilder.modules.dashboards._layout import Box, next_position
+from bibuilder.modules.connections import (
+    ConnectionDetails,
+    ConnectionUser,
+    details_of,
+    get_connection,
+    run_query,
+)
+from bibuilder.modules.dashboards._layout import (
+    Box,
+    LayoutError,
+    Placement,
+    check_layout,
+    next_position,
+)
 from bibuilder.modules.dashboards._models import Dashboard, DashboardChart
 from bibuilder.modules.dashboards._schemas import (
     MAX_CHARTS,
@@ -23,6 +35,8 @@ from bibuilder.modules.dashboards._schemas import (
     DashboardList,
     DashboardOut,
     ExecutionError,
+    LayoutUpdate,
+    TileUpdate,
 )
 from bibuilder.modules.sqlguard import guard
 
@@ -207,6 +221,99 @@ async def run_chart(session: AsyncSession, dashboard_id: int, chart_id: int) -> 
         return ChartRun(result=result)
     checked = charts.check(spec, result.columns, result.rows)
     return ChartRun(result=result, chart=checked.chart, chart_note=checked.note)
+
+
+async def _charts_of(session: AsyncSession, dashboard_id: int) -> list[DashboardChart]:
+    found = await session.scalars(
+        select(DashboardChart).where(DashboardChart.dashboard_id == dashboard_id)
+    )
+    return list(found)
+
+
+def _new_type(tile: TileUpdate, spec: dict[str, Any] | None) -> str | None:
+    """The type the tile asks for, when it differs from the saved one."""
+    current = spec["type"] if spec else None
+    return tile.chart_type if tile.chart_type and tile.chart_type != current else None
+
+
+def _type_refused(title: str, message: str) -> ApiError:
+    return ApiError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, "chart_type_not_fit", f"“{title}”: {message}"
+    )
+
+
+async def _check_type(details: ConnectionDetails, chart: DashboardChart, new_type: str) -> None:
+    """A new type must fit the chart's current result, by the same rules as a fresh answer."""
+    if chart.chart_spec is None:
+        raise _type_refused(chart.title, "a table has no chart type to change.")
+    try:
+        result = await run_query(details, guard(chart.sql, row_cap=get_settings().query_row_limit))
+    except ApiError as error:
+        raise _type_refused(
+            chart.title, f"the query could not run to check the new type. {error.message}"
+        ) from None
+    checked = charts.check({**chart.chart_spec, "type": new_type}, result.columns, result.rows)
+    if checked.chart is None or checked.chart.type != new_type:
+        raise _type_refused(chart.title, f"a {new_type} chart does not fit its result.")
+
+
+async def save_layout(
+    session: AsyncSession, dashboard_id: int, data: LayoutUpdate
+) -> DashboardDetail:
+    """Replaces every position, title and type in one transaction, after checking all of them."""
+    dashboard = await _get(session, dashboard_id)
+    saved = {chart.id: chart for chart in await _charts_of(session, dashboard_id)}
+    tiles = {tile.id: tile for tile in data.charts}
+
+    def kpi(tile: TileUpdate) -> bool:
+        chart = saved.get(tile.id)
+        spec = chart.chart_spec if chart else None
+        return (tile.chart_type or (spec["type"] if spec else None)) == "kpi"
+
+    try:
+        check_layout(
+            [Placement(t.id, Box(t.x, t.y, t.w, t.h), kpi(t)) for t in data.charts], saved.keys()
+        )
+    except LayoutError as error:
+        raise ApiError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_layout", str(error)
+        ) from None
+
+    changes = [
+        (chart, new_type)
+        for chart in saved.values()
+        if (new_type := _new_type(tiles[chart.id], chart.chart_spec))
+    ]
+    if changes:
+        details = details_of(await get_connection(session, dashboard.connection_id))
+        # The checks run queries that can take seconds. Do not hold an app database connection.
+        await session.close()
+        for chart, new_type in changes:
+            await _check_type(details, chart, new_type)
+
+    # Locked, so a chart saved or removed meanwhile cannot slip between the check and the write.
+    dashboard = await _get(session, dashboard_id, lock=True)
+    current = await _charts_of(session, dashboard_id)
+    if {chart.id for chart in current} != saved.keys():
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "dashboard_changed",
+            "Charts were added or removed while you were editing. Reload the dashboard.",
+        )
+    for chart in current:
+        tile = tiles[chart.id]
+        chart.x, chart.y, chart.w, chart.h = tile.x, tile.y, tile.w, tile.h
+        spec = dict(chart.chart_spec) if chart.chart_spec else None
+        if tile.title is not None:
+            chart.title = tile.title
+            if spec:
+                spec["title"] = tile.title
+        if spec and tile.chart_type:
+            spec["type"] = tile.chart_type
+        chart.chart_spec = spec
+    dashboard.updated_at = func.now()
+    await session.commit()
+    return await detail(session, dashboard_id)
 
 
 async def using_connection(session: AsyncSession, connection_id: int) -> list[ConnectionUser]:

@@ -1,5 +1,5 @@
-import { deleteResource, getJson, patchJson, postJson } from '../../shared/api/client.ts';
-import type { ChartSpec } from '../../shared/charts/types.ts';
+import { deleteResource, getJson, patchJson, postJson, putJson } from '../../shared/api/client.ts';
+import type { ChartSpec, ChartType } from '../../shared/charts/types.ts';
 import type { QueryResult } from '../query/api.ts';
 
 export interface Dashboard {
@@ -44,6 +44,20 @@ export interface NewChart {
   chart_spec: ChartSpec | null;
 }
 
+/** Where a chart sits, and optionally its new title and type (F007). */
+export interface TileUpdate {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  title?: string;
+  chart_type?: ChartType;
+}
+
+/** Tile size limits on the 12-column grid (F007, FR-4); the api checks them too. */
+export const TILE_LIMITS = { minW: 3, minWKpi: 2, minH: 2, maxW: 12, maxH: 12 } as const;
+
 /** Limits from F006; the api enforces them too. */
 export const MAX_NAME = 100;
 export const MAX_TITLE = 200;
@@ -62,3 +76,5 @@ export const removeChart = (dashboardId: number, chartId: number) =>
   deleteResource(`/dashboards/${dashboardId}/charts/${chartId}`);
 export const runChart = (dashboardId: number, chartId: number, signal?: AbortSignal) =>
   postJson<ChartRun>(`/dashboards/${dashboardId}/charts/${chartId}/run`, undefined, { signal });
+export const saveLayout = (dashboardId: number, charts: TileUpdate[]) =>
+  putJson<DashboardDetail>(`/dashboards/${dashboardId}/layout`, { charts });

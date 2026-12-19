@@ -305,3 +305,144 @@ async def test_an_unused_connection_deletes_without_force(
 ) -> None:
     connection_id = await _connect(client, target_database)
     assert (await client.delete(f"/api/connections/{connection_id}")).status_code == 204
+
+
+# F007: arrange a dashboard.
+
+
+async def _layout(client: AsyncClient, dashboard_id: int, tiles: list[Details]) -> Response:
+    return await client.put(f"/api/dashboards/{dashboard_id}/layout", json={"charts": tiles})
+
+
+async def _two_charts(client: AsyncClient, details: Details) -> tuple[int, int, int]:
+    dashboard_id = await _dashboard(client, await _connect(client, details))
+    first = (await _save(client, dashboard_id)).json()["id"]
+    second = (await _save(client, dashboard_id, spec=None)).json()["id"]
+    return dashboard_id, first, second
+
+
+async def test_a_saved_layout_comes_back(client: AsyncClient, target_database: Details) -> None:
+    dashboard_id, first, second = await _two_charts(client, target_database)
+
+    # The table moves to the top at full width, the bar chart goes under it, wider and renamed.
+    response = await _layout(
+        client,
+        dashboard_id,
+        [
+            {"id": first, "x": 0, "y": 3, "w": 8, "h": 5, "title": "Revenue"},
+            {"id": second, "x": 0, "y": 0, "w": 12, "h": 3},
+        ],
+    )
+    assert response.status_code == 200, response.text
+    opened = (await client.get(f"/api/dashboards/{dashboard_id}")).json()
+    assert [(c["id"], c["x"], c["y"], c["w"], c["h"]) for c in opened["charts"]] == [
+        (second, 0, 0, 12, 3),
+        (first, 0, 3, 8, 5),
+    ]
+    assert opened == response.json()
+    bar = opened["charts"][1]
+    assert bar["title"] == "Revenue"
+    assert bar["chart_spec"] == {**BAR, "title": "Revenue"}
+    assert bar["sql"] == BY_NAME
+
+
+async def test_a_type_that_fits_is_saved(client: AsyncClient, target_database: Details) -> None:
+    dashboard_id, first, second = await _two_charts(client, target_database)
+    response = await _layout(
+        client,
+        dashboard_id,
+        [
+            {"id": first, "x": 0, "y": 0, "w": 6, "h": 4, "chart_type": "line"},
+            {"id": second, "x": 6, "y": 0, "w": 6, "h": 4},
+        ],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["charts"][0]["chart_spec"]["type"] == "line"
+    run = await _run(client, dashboard_id, first)
+    assert run["chart"]["type"] == "line"
+
+
+@pytest.mark.parametrize(
+    ("chart", "chart_type", "message"),
+    [
+        ("first", "kpi", "a kpi chart does not fit its result"),
+        ("first", "scatter", "a scatter chart does not fit its result"),
+        ("second", "bar", "a table has no chart type to change"),
+    ],
+)
+async def test_a_type_that_does_not_fit_is_refused_and_nothing_changes(
+    client: AsyncClient, target_database: Details, chart: str, chart_type: str, message: str
+) -> None:
+    dashboard_id, first, second = await _two_charts(client, target_database)
+    before = (await client.get(f"/api/dashboards/{dashboard_id}")).json()
+    changed = first if chart == "first" else second
+    tiles: list[dict[str, object]] = [
+        {"id": first, "x": 0, "y": 4, "w": 6, "h": 4},
+        {"id": second, "x": 0, "y": 0, "w": 6, "h": 4},
+    ]
+    next(t for t in tiles if t["id"] == changed)["chart_type"] = chart_type
+
+    response = await _layout(client, dashboard_id, tiles)
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "chart_type_not_fit"
+    assert message in response.json()["detail"]["message"]
+    assert (await client.get(f"/api/dashboards/{dashboard_id}")).json() == before
+
+
+async def test_a_type_is_refused_when_its_query_cannot_run(
+    client: AsyncClient, target_database: Details
+) -> None:
+    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    chart = (await _save(client, dashboard_id, sql="select * from no_such_table")).json()
+    response = await _layout(
+        client,
+        dashboard_id,
+        [{"id": chart["id"], "x": 0, "y": 0, "w": 6, "h": 4, "chart_type": "line"}],
+    )
+    assert response.status_code == 422
+    assert "could not run" in response.json()["detail"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("tiles", "message"),
+    [
+        ([("first", 0, 0, 6, 4), ("second", 3, 2, 6, 4)], "overlap"),
+        ([("first", 0, 0, 6, 4)], "missing from the layout"),
+        ([("first", 0, 0, 6, 4), ("second", 6, 0, 6, 4), (999_999, 0, 4, 6, 4)], "not on this"),
+        ([("first", 8, 0, 6, 4), ("second", 0, 4, 6, 4)], "past the right edge"),
+        ([("first", 0, 0, 2, 4), ("second", 6, 0, 6, 4)], "3 to 12 columns wide"),
+    ],
+)
+async def test_a_broken_layout_is_refused_and_nothing_changes(
+    client: AsyncClient, target_database: Details, tiles: list[tuple[Any, ...]], message: str
+) -> None:
+    dashboard_id, first, second = await _two_charts(client, target_database)
+    before = (await client.get(f"/api/dashboards/{dashboard_id}")).json()
+    ids = {"first": first, "second": second}
+    body = [{"id": ids.get(c, c), "x": x, "y": y, "w": w, "h": h} for c, x, y, w, h in tiles]
+
+    response = await _layout(client, dashboard_id, body)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"]["code"] == "invalid_layout"
+    assert message in response.json()["detail"]["message"]
+    assert (await client.get(f"/api/dashboards/{dashboard_id}")).json() == before
+
+
+async def test_positions_must_be_integers(client: AsyncClient, target_database: Details) -> None:
+    dashboard_id, first, second = await _two_charts(client, target_database)
+    response = await _layout(
+        client,
+        dashboard_id,
+        [
+            {"id": first, "x": 0, "y": 0, "w": 6.5, "h": 4},
+            {"id": second, "x": "6", "y": 0, "w": 6, "h": 4},
+        ],
+    )
+    assert response.status_code == 422
+
+
+async def test_a_layout_for_an_unknown_dashboard_is_404(client: AsyncClient) -> None:
+    response = await _layout(client, 999_999, [])
+    assert response.status_code == 404

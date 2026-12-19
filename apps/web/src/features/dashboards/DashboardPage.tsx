@@ -1,6 +1,6 @@
-import { PencilIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react';
+import { CheckIcon, LayoutGridIcon, PencilIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import ReactGridLayout, { useContainerWidth } from 'react-grid-layout';
+import ReactGridLayout, { type Layout, useContainerWidth } from 'react-grid-layout';
 import { useNavigate, useParams } from 'react-router';
 
 import {
@@ -26,13 +26,14 @@ import {
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
 import { Input } from '../../shared/ui/input.tsx';
 import { Label } from '../../shared/ui/label.tsx';
-import { type DashboardDetail, MAX_NAME } from './api.ts';
-import { ChartTile } from './ChartTile.tsx';
+import { type DashboardDetail, MAX_NAME, TILE_LIMITS, type TileUpdate } from './api.ts';
+import { ChartTile, DRAG_HANDLE } from './ChartTile.tsx';
 import {
   useDashboard,
   useDeleteDashboard,
   useRemoveChart,
   useRenameDashboard,
+  useSaveLayout,
 } from './useDashboards.ts';
 
 const COLUMNS = 12;
@@ -43,48 +44,170 @@ const GRID_MIN_WIDTH = 768;
 export function DashboardPage() {
   const id = Number(useParams().id);
   const { data, error, isPending } = useDashboard(id);
-  const [round, setRound] = useState(0);
-  const [ranAt, setRanAt] = useState(() => new Date());
 
   if (isPending) return <p role="status">Loading the dashboard…</p>;
   if (error) return <ErrorMessage error={error} />;
+  return <Dashboard dashboard={data} />;
+}
+
+type Chart = DashboardDetail['charts'][number];
+/** The layout being edited, by chart id. Null in view mode. */
+type Draft = Record<number, TileUpdate>;
+
+const placement = ({ id, x, y, w, h }: Chart): TileUpdate => ({ id, x, y, w, h });
+
+/** The charts as they look with the draft applied: moved, resized, retitled or retyped. */
+function applied(charts: Chart[], draft: Draft | null): Chart[] {
+  if (!draft) return charts;
+  return charts.map((chart) => {
+    const tile = draft[chart.id];
+    if (!tile) return chart;
+    const { title, chart_type: type, x, y, w, h } = tile;
+    return {
+      ...chart,
+      x,
+      y,
+      w,
+      h,
+      title: title ?? chart.title,
+      chart_spec: chart.chart_spec && {
+        ...chart.chart_spec,
+        title: title ?? chart.chart_spec.title,
+        type: type ?? chart.chart_spec.type,
+      },
+    };
+  });
+}
+
+/** Only what changed: unchanged titles and types are left out, so the api checks nothing extra. */
+function changes(charts: Chart[], draft: Draft): TileUpdate[] | null {
+  let changed = false;
+  const tiles = charts.map((chart) => {
+    const tile = draft[chart.id] ?? placement(chart);
+    const update: TileUpdate = { id: chart.id, x: tile.x, y: tile.y, w: tile.w, h: tile.h };
+    if (tile.title !== undefined && tile.title !== chart.title) update.title = tile.title;
+    if (tile.chart_type !== undefined && tile.chart_type !== chart.chart_spec?.type)
+      update.chart_type = tile.chart_type;
+    changed ||=
+      update.x !== chart.x ||
+      update.y !== chart.y ||
+      update.w !== chart.w ||
+      update.h !== chart.h ||
+      'title' in update ||
+      'chart_type' in update;
+    return update;
+  });
+  return changed ? tiles : null;
+}
+
+function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
+  const { width, containerRef } = useContainerWidth();
+  const wide = width >= GRID_MIN_WIDTH;
+  const [round, setRound] = useState(0);
+  const [ranAt, setRanAt] = useState(() => new Date());
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const save = useSaveLayout();
+  const editing = draft !== null;
+  const charts = applied(dashboard.charts, draft);
+
+  function startEditing() {
+    save.reset();
+    setDraft(Object.fromEntries(dashboard.charts.map((chart) => [chart.id, placement(chart)])));
+  }
+
+  function finish() {
+    if (!draft || save.isPending) return;
+    const tiles = changes(dashboard.charts, draft);
+    if (!tiles) {
+      setDraft(null);
+      return;
+    }
+    // On failure the draft stays, so nothing the user arranged is lost.
+    save.mutate({ id: dashboard.id, charts: tiles }, { onSuccess: () => setDraft(null) });
+  }
 
   return (
-    <section className="grid gap-5">
+    <section ref={containerRef} className="grid gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-semibold">{data.name}</h1>
+          <h1 className="truncate text-2xl font-semibold">{dashboard.name}</h1>
           <p className="text-sm text-muted-foreground">
-            On {data.connection_name} · Last run at{' '}
+            On {dashboard.connection_name} · Last run at{' '}
             <time dateTime={ranAt.toISOString()}>{ranAt.toLocaleTimeString()}</time>
           </p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => {
-            setRound((r) => r + 1);
-            setRanAt(new Date());
-          }}
-        >
-          <RefreshCwIcon aria-hidden />
-          Refresh
-        </Button>
-        <RenameDashboard dashboard={data} />
-        <DeleteDashboard dashboard={data} />
+        {editing ? (
+          <>
+            <Button
+              variant="outline"
+              disabled={save.isPending}
+              onClick={() => {
+                save.reset();
+                setDraft(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button onClick={finish} disabled={save.isPending}>
+              <CheckIcon aria-hidden />
+              {save.isPending ? 'Saving…' : 'Done'}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setRound((r) => r + 1);
+                setRanAt(new Date());
+              }}
+            >
+              <RefreshCwIcon aria-hidden />
+              Refresh
+            </Button>
+            {/* Narrow windows show a stacked copy of the layout, so there is nothing to arrange. */}
+            {wide && dashboard.charts.length > 0 && (
+              <Button variant="outline" onClick={startEditing}>
+                <LayoutGridIcon aria-hidden />
+                Edit layout
+              </Button>
+            )}
+            <RenameDashboard dashboard={dashboard} />
+            <DeleteDashboard dashboard={dashboard} />
+          </>
+        )}
       </div>
-      {data.charts.length === 0 ? (
+      {editing && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Drag a chart by its handle and resize it from its lower right corner. Use a chart's
+          settings to change its title or type. Changes are saved when you click Done.
+        </p>
+      )}
+      {save.error && <ErrorMessage error={save.error} />}
+      {dashboard.charts.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
           <p className="font-medium text-foreground">This dashboard has no charts</p>
           <p className="text-sm">Save a query result to it from a connection page.</p>
         </div>
       ) : (
-        <Tiles dashboard={data} round={round} />
+        <Tiles
+          dashboardId={dashboard.id}
+          charts={charts}
+          round={round}
+          width={width}
+          draft={draft}
+          editing={editing && wide}
+          onMove={(moved) => setDraft((current) => current && { ...current, ...moved })}
+          onEdit={(tile) =>
+            setDraft(
+              (current) => current && { ...current, [tile.id]: { ...current[tile.id]!, ...tile } },
+            )
+          }
+        />
       )}
     </section>
   );
 }
-
-type Chart = DashboardDetail['charts'][number];
 
 /** Narrow screens get one column with the tiles in reading order (left to right, top to bottom). */
 function stacked(charts: Chart[]) {
@@ -98,40 +221,78 @@ function stacked(charts: Chart[]) {
     });
 }
 
-function Tiles({ dashboard, round }: { dashboard: DashboardDetail; round: number }) {
-  const { width, containerRef } = useContainerWidth();
+function limits(chart: Chart) {
+  const kpi = chart.chart_spec?.type === 'kpi';
+  return {
+    minW: kpi ? TILE_LIMITS.minWKpi : TILE_LIMITS.minW,
+    minH: TILE_LIMITS.minH,
+    maxW: TILE_LIMITS.maxW,
+    maxH: TILE_LIMITS.maxH,
+  };
+}
+
+interface TilesProps {
+  dashboardId: number;
+  charts: Chart[];
+  round: number;
+  width: number;
+  draft: Draft | null;
+  /** Dragging and resizing are on only here, so nothing moves by accident while presenting. */
+  editing: boolean;
+  onMove: (moved: Draft) => void;
+  onEdit: (tile: Pick<TileUpdate, 'id' | 'title' | 'chart_type'>) => void;
+}
+
+function Tiles({ dashboardId, charts, round, width, draft, editing, onMove, onEdit }: TilesProps) {
   const remove = useRemoveChart();
   const wide = width >= GRID_MIN_WIDTH;
   const layout = wide
-    ? dashboard.charts.map(({ id, x, y, w, h }) => ({ i: String(id), x, y, w, h }))
-    : stacked(dashboard.charts);
+    ? charts.map((chart) => {
+        const { id, x, y, w, h } = chart;
+        return { i: String(id), x, y, w, h, ...limits(chart) };
+      })
+    : stacked(charts);
+
+  function moved(next: Layout) {
+    if (!editing) return;
+    const byId = new Map(charts.map((chart) => [String(chart.id), chart]));
+    const updates: Draft = {};
+    for (const { i, x, y, w, h } of next) {
+      const chart = byId.get(i);
+      if (chart && (chart.x !== x || chart.y !== y || chart.w !== w || chart.h !== h))
+        updates[chart.id] = { id: chart.id, x, y, w, h };
+    }
+    // The grid reports its layout after every render; only a real move becomes a change.
+    if (Object.keys(updates).length > 0) onMove(updates);
+  }
 
   return (
     <div className="grid gap-3">
       {remove.error && <ErrorMessage error={remove.error} />}
-      <div ref={containerRef}>
-        {/* One grid for every width: only its layout changes, so a resize never remounts and reruns the tiles.
-            Read only here: moving and resizing arrive with F007. */}
-        <ReactGridLayout
-          width={width}
-          layout={layout}
-          gridConfig={{ cols: wide ? COLUMNS : 1, rowHeight: ROW_HEIGHT, margin: [12, 12] }}
-          dragConfig={{ enabled: false }}
-          resizeConfig={{ enabled: false }}
-        >
-          {dashboard.charts.map((chart) => (
-            <div key={chart.id}>
-              <ChartTile
-                dashboardId={dashboard.id}
-                chart={chart}
-                round={round}
-                removing={remove.isPending}
-                onRemove={() => remove.mutate({ id: dashboard.id, chartId: chart.id })}
-              />
-            </div>
-          ))}
-        </ReactGridLayout>
-      </div>
+      {/* One grid for every width: only its layout changes, so a resize never remounts and reruns the tiles. */}
+      <ReactGridLayout
+        width={width}
+        layout={layout}
+        gridConfig={{ cols: wide ? COLUMNS : 1, rowHeight: ROW_HEIGHT, margin: [12, 12] }}
+        dragConfig={{ enabled: editing, handle: `.${DRAG_HANDLE}` }}
+        resizeConfig={{ enabled: editing, handles: ['se'] }}
+        onLayoutChange={moved}
+      >
+        {charts.map((chart) => (
+          <div key={chart.id}>
+            <ChartTile
+              dashboardId={dashboardId}
+              chart={chart}
+              draftType={draft?.[chart.id]?.chart_type}
+              round={round}
+              editing={editing}
+              onEdit={(change) => onEdit({ id: chart.id, ...change })}
+              removing={remove.isPending}
+              onRemove={() => remove.mutate({ id: dashboardId, chartId: chart.id })}
+            />
+          </div>
+        ))}
+      </ReactGridLayout>
     </div>
   );
 }
