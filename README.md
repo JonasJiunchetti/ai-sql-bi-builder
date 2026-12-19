@@ -46,10 +46,18 @@ If port 8080 or 5432 is busy on your machine, change `APP_PORT` / `DB_PORT` in `
 | `bin/dev psql [args]` | psql against the dev database |
 | `bin/dev uv <args>` | uv inside the api container (e.g. `bin/dev uv add httpx`) |
 | `bin/dev npm <args>` | npm inside the web container (e.g. `bin/dev npm install zod`) |
+| `bin/dev e2e [playwright args]` | Run the Playwright end-to-end tests in a throwaway stack (see below) |
+| `bin/dev ci-env` | Create `.env` from `.env.example` with throwaway secrets and the fake LLM (refuses if `.env` exists) |
 | `bin/dev reset-db` | Drop the database volume (asks for confirmation) |
 | `bin/dev reset-sampledb` | Reload the sample database (asks for confirmation) |
 
 Without a service argument, `test`, `lint`, `fmt` and `typecheck` run for both api and web.
+
+## End-to-end tests and CI
+
+`bin/dev e2e` runs the Playwright tests (`e2e/`, Chromium) against a separate compose project, `ai-sql-bi-builder-e2e`, with its own volumes, the proxy on `127.0.0.1:${E2E_PORT:-8081}`, `APP_ENV=test` and the fake LLM (`LLM_PROVIDER=fake`, no real model is called). It builds and starts that stack, migrates, runs the tests in a Playwright container, then removes the project's containers and volumes even when tests fail, and exits with Playwright's code. The dev stack is not touched. Extra arguments go to Playwright, e.g. `bin/dev e2e tests/smoke.spec.ts`. The HTML report and traces of failures are left in `e2e/playwright-report/` and `e2e/test-results/`.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`: job `checks` (`bin/dev lint`, `typecheck`, `test`) and job `e2e` (`bin/dev e2e`, uploading the report when it fails). Both start with `bin/dev ci-env`; no secrets or LLM keys are used.
 
 ## License
 

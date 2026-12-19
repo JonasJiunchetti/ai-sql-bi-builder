@@ -34,6 +34,10 @@ Tools
   uv <args>             uv inside the api container (e.g. bin/dev uv add httpx)
   npm <args>            npm inside the web container (e.g. bin/dev npm install zod)
 
+End-to-end and CI
+  e2e [playwright args] Run Playwright in its own throwaway compose project (ai-sql-bi-builder-e2e)
+  ci-env                Create .env from .env.example with throwaway secrets (CI; refuses if .env exists)
+
 Destructive
   reset-db              Drop the database volume and recreate it (asks for confirmation)
   reset-sampledb        Drop the sample data volume and load the CSV again (asks for confirmation)
@@ -150,6 +154,51 @@ case "$cmd" in
 
   uv) require_env; run_api uv "$@" ;;
   npm) require_env; run_web npm "$@" ;;
+
+  e2e)
+    require_env
+    # Own project, own volumes: never the dev project (compose.yaml fixes "name: ai-sql-bi-builder").
+    e2e_project="ai-sql-bi-builder-e2e"
+    e2e_compose() {
+      docker compose -p "$e2e_project" -f compose.yaml -f compose.override.yaml -f compose.e2e.yaml --profile e2e "$@"
+    }
+    trap 'e2e_compose down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+    e2e_compose down -v --remove-orphans >/dev/null 2>&1 || true
+    e2e_compose up -d --build --wait proxy sampledb
+    e2e_compose exec -T api alembic upgrade head
+    # A new named volume is owned by root; hand it to the host user before npm ci.
+    e2e_compose run --rm --no-deps --user root e2e chown "${HOST_UID}:${HOST_GID}" /e2e/node_modules
+    rc=0
+    e2e_compose run --rm e2e sh -c 'mkdir -p "$HOME" && npm ci && npx playwright test "$@"' sh "$@" || rc=$?
+    exit "$rc"
+    ;;
+
+  ci-env)
+    if [[ -e .env ]]; then
+      echo ".env already exists; refusing to overwrite it." >&2
+      exit 1
+    fi
+    # Throwaway secrets, generated in a container (nothing from the host's Python is used).
+    # shellcheck disable=SC2016
+    secrets="$(docker run --rm python:3.14-slim python -c '
+import base64, os
+def token(): return base64.urlsafe_b64encode(os.urandom(24)).decode()
+print("POSTGRES_PASSWORD=" + token())
+print("SAMPLEDB_PASSWORD=" + token())
+print("SAMPLEDB_READER_PASSWORD=" + token())
+print("CONNECTION_ENCRYPTION_KEY=" + base64.urlsafe_b64encode(os.urandom(32)).decode())
+')"
+    cp .env.example .env
+    while IFS= read -r line; do
+      key="${line%%=*}"
+      value="${line#*=}"
+      sed -i "s|^${key}=.*|${key}=${value}|" .env
+    done <<<"$secrets"
+    sed -i -e 's|^APP_ENV=.*|APP_ENV=ci|' \
+      -e 's|^LLM_PROVIDER=.*|LLM_PROVIDER=fake|' \
+      -e 's|^LLM_FALLBACK_PROVIDER=.*|LLM_FALLBACK_PROVIDER=|' .env
+    echo "Created .env with throwaway values (APP_ENV=ci, LLM_PROVIDER=fake)."
+    ;;
 
   reset-db)
     require_env
