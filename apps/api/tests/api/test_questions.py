@@ -1,8 +1,9 @@
 """The whole flow with a fake provider."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
+import psycopg
 import pytest
 from httpx import ASGITransport, AsyncClient, Response
 
@@ -203,3 +204,47 @@ async def test_no_chart_and_no_note_when_nothing_ran(
     body = (await _ask(asking, await _connect(asking, target_database, is_sample=True))).json()
     assert body["error"]["code"] == "query_failed"
     assert (body["chart"], body["chart_note"]) == (None, None)
+
+
+@pytest.fixture
+def products_table(target_database: Details) -> Iterator[None]:
+    """The sample table, minimal, in the shared target database for this test only."""
+    dsn = get_settings().database_url(target_database["database"])
+    dsn = dsn.replace("postgresql+psycopg", "postgresql")
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute(
+            "CREATE TABLE supply_chain_products (sku text PRIMARY KEY, product_type text NOT NULL, "
+            "revenue_generated numeric NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO supply_chain_products VALUES ('A1', 'skincare', 100.50), "
+            "('A2', 'skincare', 200), ('B1', 'cosmetics', 50), ('C1', 'haircare', 75)"
+        )
+        conn.execute("GRANT SELECT ON supply_chain_products TO bibuilder_test_reader")
+        try:
+            yield
+        finally:
+            conn.execute("DROP TABLE supply_chain_products")
+
+
+async def test_the_fake_provider_answers_the_revenue_question_end_to_end(
+    products_table: None, target_database: Details, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_provider", "fake")
+    monkeypatch.setattr(settings, "llm_fallback_provider", "")
+    async with AsyncClient(
+        transport=ASGITransport(app=create_app()), base_url="http://test"
+    ) as client:
+        connection_id = await _connect(client, target_database, is_sample=True)
+        response = await _ask(client, connection_id, "What is the total revenue by product type?")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["provider"], body["model"], body["error"]) == ("Fake", "fake", None)
+    assert body["result"]["rows"] == [
+        ["cosmetics", "50"],
+        ["haircare", "75"],
+        ["skincare", "300.50"],
+    ]
+    assert body["chart"]["type"] == "bar"
