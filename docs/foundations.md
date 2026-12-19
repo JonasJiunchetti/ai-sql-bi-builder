@@ -1,7 +1,7 @@
 ---
 status: approved             # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-12-15
+last_updated: 2026-12-19
 ---
 
 # Foundations: ai-sql-bi-builder
@@ -42,7 +42,7 @@ One line per locked decision. This is the first thing every command reads.
 | 16 | Python tooling | ruff (lint + format), mypy `--strict`, pytest, import-linter | C |
 | 17 | Web tooling | ESLint (typescript-eslint, react-hooks) + Prettier, `tsc --noEmit`, Vitest + Testing Library | C |
 | 18 | Git | Conventional Commits, short-lived branches merged to `main` by PR | C |
-| 19 | CI | None for now | C |
+| 19 | CI | GitHub Actions (`.github/workflows/ci.yml`) on every PR and push to `main`: `bin/dev` lint, typecheck, test, e2e; no secrets | C |
 | 20 | Non-goals | No microservices, no Kubernetes, no SSR/Next.js, no write SQL on user databases | C |
 | 21 | Web runtime / package manager | Node.js 26 LTS, npm | A |
 | 22 | DB driver | psycopg 3 (async app + sync Alembic) | A |
@@ -58,6 +58,9 @@ One line per locked decision. This is the first thing every command reads.
 | 32 | Dashboard grid (M2) | react-grid-layout 2.x; stored layout is plain `{i, x, y, w, h}` | B |
 | 33 | Date-range picker (M2) | shadcn Calendar (range) + Popover, with react-day-picker 10 and date-fns 4 | B |
 | 34 | Date filter (M2) | sqlglot injects the range into the `WHERE` of the saved SQL; guard reruns after the rewrite | B |
+| 35 | End-to-end tests | Playwright 1.66.x in a root `e2e/` npm project; `bin/dev e2e` runs it in its own compose project (`compose.e2e.yaml`) | C |
+| 36 | Fake LLM provider | `LLM_PROVIDER=fake`, allowed only when `APP_ENV` is `local`, `test` or `ci`; used by e2e and CI, never calls out | B |
+| 37 | CI sample data | Committed synthetic `infra/sampledb/fixtures/sampledb.fixture.csv`, loaded only when `sampledb.csv` is missing | B |
 
 ---
 
@@ -128,9 +131,16 @@ ai-sql-bi-builder/
 │   │   ├── api/Dockerfile
 │   │   └── web/Dockerfile
 │   └── nginx/default.conf
+├── e2e/                          # Playwright end-to-end tests (own npm project, §10)
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── playwright.config.ts
+│   └── tests/                    # one *.spec.ts per user journey
+├── .github/workflows/ci.yml      # CI (§10)
 ├── bin/dev                       # single entry point (§6.3)
 ├── compose.yaml
 ├── compose.override.yaml         # dev-only bits (bind mounts, reload, db port)
+├── compose.e2e.yaml              # e2e stack overrides + Playwright runner (§10)
 ├── docs/                         # foundations, architecture
 ├── specs/                        # product and feature specs
 ├── .env.example
@@ -144,7 +154,7 @@ ai-sql-bi-builder/
 - Application code: `apps/api/src/bibuilder/` and `apps/web/src/` only. [LOCKED]
 - Infra files: `infra/` (Dockerfiles, nginx). Compose files and `bin/dev` at the repo root. [LOCKED]
 - Docs: `docs/` for foundations and architecture; `specs/` for product and feature specs. [LOCKED]
-- Tests: api in `apps/api/tests/` (mirrors `src/`); web co-located as `*.test.ts(x)` next to the code, with shared setup in `apps/web/src/test/`. [LOCKED]
+- Tests: api in `apps/api/tests/` (mirrors `src/`); web co-located as `*.test.ts(x)` next to the code, with shared setup in `apps/web/src/test/`. [LOCKED] End-to-end tests in the root `e2e/` project, one `*.spec.ts` per user journey; they import nothing from `apps/`. [LOCKED]
 - Naming: Python package `bibuilder`, `snake_case` modules; web folders `kebab-case`, React components `PascalCase.tsx`, hooks `useX.ts`. [LOCKED]
 - Never committed: `.env`, `.venv/`, `node_modules/`, `dist/`, caches (`.ruff_cache`, `.mypy_cache`, `.pytest_cache`), coverage output, any credentials. [LOCKED]
 
@@ -204,6 +214,7 @@ Capabilities add services by following these rules. They record the service in t
 - Interface: `bin/dev up | down | logs [svc] | sh <svc> | test [api|web] | lint [api|web] | fmt [api|web] | typecheck [api|web] | migrate [alembic args] | psql | uv <args> | npm <args>`. Each command runs inside the right container. [LOCKED]
 - The wrapper must not hide destructive behaviour: volume removal and db reset need an explicit `bin/dev reset-db` (with confirmation). `down` never removes volumes. [LOCKED]
 - The wrapper exports `HOST_UID`/`HOST_GID` from `id -u`/`id -g` for builds. [LOCKED]
+- `bin/dev e2e [playwright args]` starts a separate compose project (`ai-sql-bi-builder-e2e`: `compose.yaml` + `compose.override.yaml` + `compose.e2e.yaml`) with its own volumes, proxy on `127.0.0.1:${E2E_PORT:-8081}`, `APP_ENV=test` and `LLM_PROVIDER=fake`; runs Playwright in the `e2e` service; then removes that project's containers and volumes (they belong to the throwaway e2e project only, never the dev stack). It exits with Playwright's code. [LOCKED]
 
 ## 7. Network architecture
 
@@ -271,8 +282,9 @@ M1 source (`specs/product.md`): *"A user connects a read-only Postgres database,
 | Impacts: Dockerfile | None (pure Python wheels). |
 | Impacts: compose | None. api reaches the providers over outbound HTTPS. |
 | Impacts: network | No new route or port. M1 returns the answer in one JSON response; streaming under `/api` (§7.2) is not part of M1. |
-| Impacts: repo tree | `apps/api/src/bibuilder/modules/llm/` (interface, `gemini.py`, `groq.py` adapters, prompt templates). |
-| Config / env vars | `LLM_PROVIDER=groq`, `LLM_FALLBACK_PROVIDER=gemini` (empty disables fallback), `GROQ_API_KEY`, `GROQ_MODEL=openai/gpt-oss-120b`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `LLM_TIER=free` (`free` or `paid`). Keys only in `.env`; `.env.example` holds placeholders. |
+| Impacts: repo tree | `apps/api/src/bibuilder/modules/llm/` (interface, `gemini.py`, `groq.py` adapters, prompt templates). A third adapter, `_fake.py`, for e2e and CI (see "Fake provider" below). [LOCKED] |
+| Fake provider | `LLM_PROVIDER=fake` selects an in-process `FakeProvider` that implements `LLMProvider`, makes no network call and needs no key. It answers a small fixed table of questions (matched after trimming and lowercasing) with valid structured output (SQL over `supply_chain_products` + chart spec + explanation) that passes the same Pydantic schema and SQL guard as real answers; any other question gets an `InvalidAnswer` error, so tests never pass on a made-up answer. With `fake`, no fallback is built. Settings refuse `fake` (startup error) unless `APP_ENV` is `local`, `test` or `ci`. The fake is covered by unit tests (answers, unknown question, settings guard) and an api test through `/api` with `LLM_PROVIDER=fake`. The free-tier data rule (constraint 3) is unchanged. [LOCKED] |
+| Config / env vars | `LLM_PROVIDER=groq` (`groq`, `gemini`, or `fake` outside prod, see above), `LLM_FALLBACK_PROVIDER=gemini` (empty disables fallback), `GROQ_API_KEY`, `GROQ_MODEL=openai/gpt-oss-120b`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `LLM_TIER=free` (`free` or `paid`). Keys only in `.env`; `.env.example` holds placeholders. |
 | Constraints | (1) Other modules call only the `LLMProvider` interface, never an SDK directly (import-linter contract). (2) The model returns structured output (SQL + chart spec + short explanation) validated against a Pydantic schema; invalid output is an error shown to the user, never executed. (3) **Free tiers for sample data only:** Gemini's free tier lets Google use prompts and responses for product improvement, with human review. While `LLM_TIER=free`, the api refuses to send the schema or question of any connection not marked as sample data. Client schemas need `LLM_TIER=paid` with a paid key. (4) Keys and prompts containing schema are never logged. (5) Free-tier rate limits are per model and change often; a quota error triggers the fallback once, then surfaces as a clear error. (6) Groq's free limits for `openai/gpt-oss-120b` (checked 2026-12-13) are 30 requests/min, 1,000/day, 8K tokens/min and 200K tokens/day, so prompts send a compact schema. (7) Groq strict structured output needs every field `required` and `additionalProperties: false`, and excludes streaming and tool use. |
 
 ### Capability: User database connections (read-only Postgres)
@@ -325,6 +337,7 @@ M1 source (`specs/product.md`): *"A user connects a read-only Postgres database,
 | Impacts: repo tree | `infra/sampledb/` (init SQL creating the tables and a `sample_reader` role with `SELECT` only, plus the dataset files or a script that loads them). M1 dataset: `sampledb.csv`, 100 supply-chain rows, gitignored because its license is unconfirmed; `README.md` and `add-order-date.sh` there rebuild it. Its `Order date` column is made up. |
 | Config / env vars | `SAMPLEDB_PASSWORD` (superuser for init), `SAMPLEDB_READER_PASSWORD` (role used by the demo connection). |
 | Constraints | Dataset files are committed only if their license allows redistribution; otherwise `infra/sampledb/README.md` says how to download them. Reseeding needs removing `sampledb_data`, which follows the §6.3 rule (explicit, never by `down`). |
+| CI / e2e fixture | `infra/sampledb/fixtures/sampledb.fixture.csv`: about 12 synthetic rows written for this repo (no third-party data, so it is committed), with the exact header and column types of `sampledb.csv`. `10-seed.sh` loads `sampledb.csv` when it exists, otherwise the fixture, and logs which one. Local demos keep the real CSV; CI and fresh clones get the fixture. The fake provider's answers and the e2e assertions are written against the fixture's values. [LOCKED] |
 
 ### Capability: Charting (web)
 
@@ -433,8 +446,9 @@ M2 source (`specs/product.md`): *"A user saves charts into a dashboard template 
   - api: **mypy `--strict`** (with the Pydantic plugin); **import-linter** contracts enforce module boundaries (`modules.*` may import `core` but not each other's internals; `core` imports no module). [LOCKED]
   - web: `tsc --noEmit` with `strict: true`. [LOCKED]
 - **Testing stack and where tests run:** api: **pytest** + pytest-asyncio + httpx `AsyncClient`, against a dedicated test database in the `db` service. web: **Vitest** + Testing Library (jsdom). All tests run inside containers through `bin/dev test`. [LOCKED]
+- **End-to-end tests:** **Playwright** (`@playwright/test` 1.66.x, pinned exactly in `e2e/package-lock.json`), Chromium only. They run in an `e2e` compose service built from `mcr.microsoft.com/playwright:v<same version>-noble` (its bundled Node, not the web app's Node 26), only in the e2e project, never in the dev stack. Base URL `http://proxy` over the internal network. Journeys drive the real UI, api and databases; only the LLM is replaced, by the fake provider (Part B, LLM block). Each test creates the data it needs (no order between spec files). Traces and the HTML report are kept only on failure, in `e2e/playwright-report/` and `e2e/test-results/` (gitignored). [LOCKED]
 - **Commit / branch convention:** **Conventional Commits** (`type(scope): subject`, scopes `api`, `web`, `infra`, `docs`); short-lived branches merged into `main` by PR. [LOCKED]
-- **CI:** none for now. Added later as a foundations change; it will reuse the `bin/dev` commands. [LOCKED]
+- **CI:** **GitHub Actions**, `.github/workflows/ci.yml`, on `pull_request` and on `push` to `main`, `ubuntu-latest`, concurrency per branch with cancel-in-progress. Only Docker and bash are used on the runner (§2): every step is a `bin/dev` command. Job `checks`: `bin/dev lint`, `bin/dev typecheck`, `bin/dev test` (api and web). Job `e2e`: `bin/dev e2e`, uploading the Playwright report as an artifact when it fails. `.env` is created from `.env.example` with throwaway values (a Fernet key generated in a container, fake LLM); no repository secrets and no LLM keys exist in CI. Third-party actions are pinned to a commit SHA; workflow `permissions: contents: read`. [LOCKED]
 
 ## 11. Non-goals
 
@@ -449,7 +463,6 @@ M2 source (`specs/product.md`): *"A user saves charts into a dashboard template 
 | # | Question | Blocks |
 |---|----------|--------|
 | 1 | Deploy target (VPS + Compose, AWS, PaaS)? Decides prod images (multi-stage), `compose.prod.yaml`, TLS/domain and prod secret handling. | First deploy |
-| 2 | When to add CI, and on which platform (GitHub Actions is the natural default)? | Nothing yet |
 
 ## 13. Change log
 
@@ -465,6 +478,8 @@ M2 source (`specs/product.md`): *"A user saves charts into a dashboard template 
 | 2026-12-14 | Gemini fallback model changed from `gemini-4-hydrogen` to `gemini-3.5-flash-lite` | Owner decision: on the 10 F004 questions `gemini-4-hydrogen` was overloaded (5 of 10, then 0 of 10) and its free tier allows 20 requests/day; `gemini-3.5-flash-lite` got 8 of 10, with no wrong answer. Evidence: `specs/evidence/F004/` |
 | 2026-12-15 | Part B for M2: dashboard grid (react-grid-layout), date-range picker (shadcn Calendar), date filter injected into saved SQL with sqlglot | `/plan-foundations --capabilities M2`, after the owner chose drag-and-resize, a dashboard-wide date range and `WHERE` injection at `/plan-dev M2` |
 | 2026-12-15 | All M2 Part B items, constraints included, approved and locked | Owner approval at review |
+| 2026-12-19 | CI added (GitHub Actions, PR + push to `main`, reusing `bin/dev`), replacing the locked "CI: none for now" (§12 #2 closed); Playwright e2e in a root `e2e/` project run by `bin/dev e2e` in its own compose project; fake LLM provider (`LLM_PROVIDER=fake`, non-prod only); committed synthetic sample-data fixture | Owner request: CI with e2e for three journeys (add a connection, ask a question and get SQL results, create a dashboard from results) without calling a real LLM. Owner chose these options in the change-request interview |
+| 2026-12-19 | CI, e2e, fake provider and fixture items approved and locked | Owner approval at review |
 
 ## 14. Scaffold acceptance (F000)
 

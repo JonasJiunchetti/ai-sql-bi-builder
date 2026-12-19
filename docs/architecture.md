@@ -63,6 +63,7 @@ question ─▶ questions ─▶ llm ─▶ sqlguard ─▶ connections (read-on
 - Automated tests never call a real LLM: adapters are tested with stubbed SDK responses and `questions` with a fake provider.
 - Executor and introspection tests run against the test database in the `db` service, using a read-only role created by a fixture.
 - Every feature passes `bin/dev test`, `bin/dev lint` and `bin/dev typecheck`.
+- End-to-end journeys (F009) run with `bin/dev e2e` against `LLM_PROVIDER=fake` and the committed sample-data fixture; CI runs lint, typecheck, test and e2e on every PR ([foundations](foundations.md) §10).
 - Answer quality is checked by hand with a fixed question set ([F004](../specs/features/004-ask-in-plain-language.md)).
 
 ## Dashboards (Proposed (M2))
