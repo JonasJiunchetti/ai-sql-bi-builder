@@ -1,0 +1,53 @@
+# End-to-end overrides (docs/foundations.md §10). Used only by `bin/dev e2e`, always together with
+# compose.yaml and compose.override.yaml and the project name ai-sql-bi-builder-e2e.
+services:
+  proxy:
+    # Replace (not append to) the dev port so the dev stack on 8080 keeps working.
+    ports: !override
+      - "127.0.0.1:${E2E_PORT:-8081}:80"
+
+  api:
+    environment:
+      APP_ENV: test
+      LLM_PROVIDER: fake
+      LLM_FALLBACK_PROVIDER: ""
+
+  web:
+    environment:
+      VITE_HMR_CLIENT_PORT: ${E2E_PORT:-8081}
+      # Vite rejects Host headers it does not know; Playwright reaches the app as http://proxy.
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: proxy
+
+  db:
+    # No host port: the dev db publishes 5432 and the e2e one is only reached over the network.
+    ports: !reset []
+
+  sampledb:
+    # Only the seed script and the fixture: the tests assert the fixture's values, so a local
+    # infra/sampledb/sampledb.csv must not be loaded here.
+    volumes: !override
+      - sampledb_data:/var/lib/postgresql
+      - ./infra/sampledb/10-seed.sh:/docker-entrypoint-initdb.d/10-seed.sh:ro
+      - ./infra/sampledb/fixtures:/docker-entrypoint-initdb.d/fixtures:ro
+
+  e2e:
+    profiles: [e2e]
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    working_dir: /e2e
+    environment:
+      CI: ${CI:-}
+      E2E_BASE_URL: http://proxy
+      SAMPLEDB_READER_PASSWORD: ${SAMPLEDB_READER_PASSWORD:?Add SAMPLEDB_READER_PASSWORD to .env, see .env.example}
+      HOME: /tmp/e2e-home
+      npm_config_cache: /tmp/e2e-home/.npm
+    volumes:
+      - ./e2e:/e2e
+      - e2e_node_modules:/e2e/node_modules
+    depends_on:
+      proxy:
+        condition: service_healthy
+    networks: [internal]
+
+volumes:
+  e2e_node_modules:

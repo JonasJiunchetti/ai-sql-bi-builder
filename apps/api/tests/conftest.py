@@ -28,6 +28,12 @@ def _test_db_name() -> str:
 @pytest.fixture(scope="session", autouse=True)
 def test_database() -> Iterator[str]:
     """Create the test database if needed, point the app at it and migrate it."""
+    # Tests choose their own AI settings: ignore what .env holds (CI sets the fake provider).
+    for variable in [*os.environ]:
+        if variable == "APP_ENV" or variable.startswith(("LLM_", "GROQ_", "GEMINI_")):
+            del os.environ[variable]
+    get_settings.cache_clear()
+
     settings = get_settings()
     name = _test_db_name()
     admin_dsn = settings.database_url("postgres").replace("postgresql+psycopg", "postgresql")

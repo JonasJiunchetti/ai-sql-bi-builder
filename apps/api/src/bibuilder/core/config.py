@@ -1,10 +1,12 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LLMProviderName = Literal["groq", "gemini"]
+LLMProviderName = Literal["groq", "gemini", "fake"]
+
+FAKE_ALLOWED_ENVS = frozenset({"local", "test", "ci"})
 
 
 class Settings(BaseSettings):
@@ -33,6 +35,20 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-120b"
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-3.5-flash-lite"
+
+    @model_validator(mode="after")
+    def _fake_provider_only_outside_production(self) -> Settings:
+        if self.app_env not in FAKE_ALLOWED_ENVS:
+            for variable, value in (
+                ("LLM_PROVIDER", self.llm_provider),
+                ("LLM_FALLBACK_PROVIDER", self.llm_fallback_provider),
+            ):
+                if value == "fake":
+                    raise ValueError(
+                        f"{variable}=fake is only allowed when APP_ENV is one of "
+                        f"{', '.join(sorted(FAKE_ALLOWED_ENVS))} (APP_ENV is {self.app_env!r})."
+                    )
+        return self
 
     def database_url(self, database: str | None = None) -> str:
         name = database or self.postgres_db

@@ -231,3 +231,8 @@ dist/
 
 # Sample data with an unconfirmed license (infra/sampledb/README.md)
 infra/sampledb/*.csv
+
+# Playwright (e2e/)
+e2e/node_modules/
+e2e/playwright-report/
+e2e/test-results/

@@ -1,0 +1,13 @@
+Product type,SKU,Price,Availability,Number of products sold,Revenue generated,Customer demographics,Stock levels,Lead times,Order quantities,Shipping times,Shipping carriers,Shipping costs,Supplier name,Location,Lead time,Production volumes,Manufacturing lead time,Manufacturing costs,Inspection results,Defect rates,Transportation modes,Routes,Costs,Order date
+cosmetics,FX001,25.50,40,47,1200.50,Female,300,10,50,3,Carrier A,4.25,Supplier 1,Mumbai,12,500,8,11.20,Pass,1.2,Road,Route A,210.40,2026-01-05
+cosmetics,FX002,18.00,55,44,800.25,Male,220,14,30,4,Carrier B,3.80,Supplier 2,Delhi,15,400,9,9.75,Pending,2.1,Air,Route B,150.10,2026-01-20
+cosmetics,FX003,32.75,70,46,1500.00,Unknown,180,7,45,2,Carrier C,5.10,Supplier 3,Chennai,9,650,6,14.30,Pass,0.8,Rail,Route C,260.90,2026-02-03
+haircare,FX004,15.00,35,133,2000.00,Female,410,21,80,5,Carrier A,6.40,Supplier 4,Kolkata,20,900,12,7.60,Pass,1.5,Sea,Route A,300.00,2026-01-11
+haircare,FX005,22.40,60,112,2500.50,Non-binary,260,18,65,4,Carrier B,5.55,Supplier 5,Bangalore,17,750,11,10.15,Fail,3.4,Road,Route B,340.75,2026-02-14
+haircare,FX006,19.99,80,90,1800.00,Male,330,12,55,3,Carrier C,4.90,Supplier 1,Mumbai,13,820,10,8.90,Pass,0.9,Air,Route C,275.20,2026-02-27
+haircare,FX007,27.30,45,81,2200.25,Female,150,16,40,6,Carrier A,7.05,Supplier 2,Delhi,19,610,13,12.45,Pending,2.7,Rail,Route A,320.60,2026-03-08
+skincare,FX008,45.00,90,89,4000.00,Female,500,9,100,2,Carrier B,3.20,Supplier 3,Chennai,10,1200,7,18.60,Pass,0.5,Air,Route B,610.30,2026-01-15
+skincare,FX009,38.50,75,91,3500.00,Unknown,420,11,90,3,Carrier C,3.95,Supplier 4,Kolkata,12,1100,8,16.20,Pass,0.7,Road,Route C,540.80,2026-01-29
+skincare,FX010,52.25,65,100,5200.75,Female,380,8,95,2,Carrier A,4.60,Supplier 5,Bangalore,9,1050,6,21.75,Pass,0.4,Air,Route A,720.15,2026-02-09
+skincare,FX011,41.00,85,73,3000.00,Male,290,13,70,4,Carrier B,4.15,Supplier 1,Mumbai,14,950,9,17.30,Pending,1.9,Sea,Route B,480.50,2026-02-21
+skincare,FX012,49.90,50,86,4300.25,Non-binary,350,10,85,3,Carrier C,5.30,Supplier 2,Delhi,11,1000,7,19.85,Fail,3.9,Rail,Route C,650.45,2026-03-02

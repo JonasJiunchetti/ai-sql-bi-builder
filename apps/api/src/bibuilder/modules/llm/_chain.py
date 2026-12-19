@@ -8,6 +8,7 @@ from fastapi import status
 
 from bibuilder.core.config import LLMProviderName, get_settings
 from bibuilder.core.errors import ApiError
+from bibuilder.modules.llm._fake import FakeProvider
 from bibuilder.modules.llm._gemini import GeminiProvider
 from bibuilder.modules.llm._groq import GroqProvider
 from bibuilder.modules.llm._types import (
@@ -78,9 +79,13 @@ def get_chain() -> ProviderChain:
     settings = get_settings()
 
     def build(name: LLMProviderName) -> LLMProvider:
+        if name == "fake":
+            return FakeProvider()
         if name == "groq":
             return GroqProvider(settings.groq_api_key, settings.groq_model)
         return GeminiProvider(settings.gemini_api_key, settings.gemini_model)
 
     main, fallback = settings.llm_provider, settings.llm_fallback_provider
-    return ProviderChain(build(main), build(fallback) if fallback and fallback != main else None)
+    return ProviderChain(
+        build(main), build(fallback) if fallback and fallback != main and main != "fake" else None
+    )
