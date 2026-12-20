@@ -12,5 +12,9 @@
 | F007 | Arrange a dashboard | M2 | High | F006 | done | [F007](features/007-arrange-a-dashboard.md) |
 | F008 | Filter a dashboard by date | M2 | Medium | F006 | done | [F008](features/008-filter-a-dashboard-by-date.md) |
 | F009 | End-to-end tests in CI | small feature | High | F002, F004, F006 | proposed | [F009](features/009-end-to-end-tests-in-ci.md) |
+| F010 | Sign in | M3 | High | F006, F009 | proposed | [F010](features/010-sign-in.md) |
+| F011 | Manage users | M3 | High | F010 | proposed | [F011](features/011-manage-users.md) |
+| F012 | Roles and permissions | M3 | High | F010, F011 | proposed | [F012](features/012-roles-and-permissions.md) |
+| F013 | Share dashboards | M3 | High | F010, F012 | proposed | [F013](features/013-share-dashboards.md) |
 
 Shared technical decisions: [architecture](../docs/architecture.md).
