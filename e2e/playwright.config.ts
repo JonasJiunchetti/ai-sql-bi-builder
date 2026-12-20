@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
+import { ADMIN_STATE } from './tests/helpers'
+
 export default defineConfig({
   testDir: './tests',
   outputDir: 'test-results',
@@ -10,5 +12,13 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? 'http://proxy',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    // Signs in once as the throwaway admin that bin/dev e2e creates (F010).
+    { name: 'sign-in', testMatch: /auth\.setup\.ts/ },
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
+      dependencies: ['sign-in'],
+    },
+  ],
 })

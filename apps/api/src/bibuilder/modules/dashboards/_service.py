@@ -3,7 +3,7 @@
 from typing import Any, Literal
 
 from fastapi import status
-from sqlalchemy import Select, column, func, select, table
+from sqlalchemy import Select, column, func, select, table, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -135,11 +135,11 @@ async def _commit_name(session: AsyncSession, name: str) -> None:
         raise _name_taken(name) from None
 
 
-async def create(session: AsyncSession, data: DashboardCreate) -> DashboardOut:
+async def create(session: AsyncSession, data: DashboardCreate, owner_id: int) -> DashboardOut:
     await get_connection(session, data.connection_id)
     if await session.scalar(select(Dashboard.id).where(Dashboard.name == data.name)):
         raise _name_taken(data.name)
-    dashboard = Dashboard(name=data.name, connection_id=data.connection_id)
+    dashboard = Dashboard(name=data.name, connection_id=data.connection_id, owner_id=owner_id)
     session.add(dashboard)
     await _commit_name(session, data.name)
     return await _summary(session, dashboard.id)
@@ -447,3 +447,11 @@ async def using_connection(session: AsyncSession, connection_id: int) -> list[Co
         .order_by(Dashboard.name)
     )
     return [ConnectionUser(id=row.id, name=row.name) for row in rows]
+
+
+async def give_ownerless_to(session: AsyncSession, user_id: int) -> int:
+    """Dashboards saved before M3 go to the first admin. The caller commits."""
+    result = await session.execute(
+        update(Dashboard).where(Dashboard.owner_id.is_(None)).values(owner_id=user_id)
+    )
+    return int(result.rowcount)  # type: ignore[attr-defined]

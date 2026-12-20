@@ -5,12 +5,13 @@ from typing import Any
 
 import psycopg
 import pytest
-from httpx import ASGITransport, AsyncClient, Response
+from httpx import AsyncClient, Response
 
 from bibuilder.core.config import get_settings
 from bibuilder.main import create_app
 from bibuilder.modules.llm import ProviderChain, SqlAnswer, get_chain
 from bibuilder.modules.questions import _schema_text
+from tests.auth import add_user, signed_in_client
 
 pytestmark = pytest.mark.usefixtures("no_connections", "encryption_key")
 
@@ -40,7 +41,7 @@ def fake() -> FakeProvider:
 async def asking(fake: FakeProvider, no_connections: None) -> AsyncIterator[AsyncClient]:
     app = create_app()
     app.dependency_overrides[get_chain] = lambda: ProviderChain(fake)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with signed_in_client(app, await add_user("builder")) as client:
         yield client
 
 
@@ -233,9 +234,7 @@ async def test_the_fake_provider_answers_the_revenue_question_end_to_end(
     settings = get_settings()
     monkeypatch.setattr(settings, "llm_provider", "fake")
     monkeypatch.setattr(settings, "llm_fallback_provider", "")
-    async with AsyncClient(
-        transport=ASGITransport(app=create_app()), base_url="http://test"
-    ) as client:
+    async with signed_in_client(create_app(), await add_user("builder")) as client:
         connection_id = await _connect(client, target_database, is_sample=True)
         response = await _ask(client, connection_id, "What is the total revenue by product type?")
 

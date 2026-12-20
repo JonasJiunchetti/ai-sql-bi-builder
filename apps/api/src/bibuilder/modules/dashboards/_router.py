@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bibuilder.core.db import get_session
+from bibuilder.modules.accounts import User, current_user
 from bibuilder.modules.dashboards import _service
 from bibuilder.modules.dashboards._schemas import (
     ChartCreate,
@@ -24,6 +25,7 @@ from bibuilder.modules.dashboards._schemas import (
 router = APIRouter(prefix="/dashboards", tags=["dashboards"])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
+CurrentUser = Annotated[User, Depends(current_user)]
 
 
 @router.get("")
@@ -32,8 +34,10 @@ async def list_dashboards(session: Session) -> DashboardList:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create_dashboard(data: DashboardCreate, session: Session) -> DashboardOut:
-    return await _service.create(session, data)
+async def create_dashboard(
+    data: DashboardCreate, session: Session, user: CurrentUser
+) -> DashboardOut:
+    return await _service.create(session, data, owner_id=user.id)
 
 
 @router.post("/date-columns")

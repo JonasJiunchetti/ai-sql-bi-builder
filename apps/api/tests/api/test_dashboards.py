@@ -5,12 +5,13 @@ from typing import Any
 
 import psycopg
 import pytest
-from httpx import ASGITransport, AsyncClient, Response
+from httpx import AsyncClient, Response
 
 from bibuilder.core.config import get_settings
 from bibuilder.main import create_app
 from bibuilder.modules.charts import SPEC_DOES_NOT_FIT
 from bibuilder.modules.llm import get_chain
+from tests.auth import add_user, signed_in_client
 
 pytestmark = pytest.mark.usefixtures("no_connections", "encryption_key")
 
@@ -168,7 +169,7 @@ async def no_ai(no_connections: None) -> AsyncIterator[AsyncClient]:
 
     app = create_app()
     app.dependency_overrides[get_chain] = refuse
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with signed_in_client(app, await add_user("builder")) as client:
         yield client
 
 

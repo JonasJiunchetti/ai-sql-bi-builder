@@ -5,6 +5,7 @@ import { App } from '../../app/App.tsx';
 import type { QueryResult } from '../query/api.ts';
 import type { QuestionAnswer } from '../questions/api.ts';
 import type { ChartRun, Dashboard, DashboardDetail, SavedChart } from './api.ts';
+import { meResponse } from '../../test/me.ts';
 
 // jsdom cannot draw on a canvas, so the chart library is stubbed.
 const chart = vi.hoisted(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() }));
@@ -67,6 +68,8 @@ type Handler = (body: unknown) => Response | Promise<Response>;
 function mockApi(routes: Record<string, Handler>) {
   const calls: { route: string; body: unknown }[] = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    const signedIn = meResponse(url);
+    if (signedIn) return Promise.resolve(signedIn);
     const route = `${init?.method ?? 'GET'} ${url}`;
     const body: unknown = init?.body ? JSON.parse(init.body as string) : undefined;
     calls.push({ route, body });

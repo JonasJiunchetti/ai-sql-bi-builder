@@ -39,6 +39,9 @@ services:
       CI: ${CI:-}
       E2E_BASE_URL: http://proxy
       SAMPLEDB_READER_PASSWORD: ${SAMPLEDB_READER_PASSWORD:?Add SAMPLEDB_READER_PASSWORD to .env, see .env.example}
+      # The throwaway admin bin/dev e2e creates for this stack.
+      E2E_ADMIN_EMAIL: ${E2E_ADMIN_EMAIL:?Run the e2e tests with bin/dev e2e}
+      E2E_ADMIN_PASSWORD: ${E2E_ADMIN_PASSWORD:?Run the e2e tests with bin/dev e2e}
       HOME: /tmp/e2e-home
       npm_config_cache: /tmp/e2e-home/.npm
     volumes:

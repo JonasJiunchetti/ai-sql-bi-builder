@@ -1,5 +1,38 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
 
+/** The admin's signed-in browser state, written by auth.setup.ts and used by every journey. */
+export const ADMIN_STATE = '.auth/admin.json'
+
+/** A browser with no session, for journeys that sign in themselves. */
+export const SIGNED_OUT = { cookies: [], origins: [] }
+
+export interface Credentials {
+  email: string
+  password: string
+}
+
+/** The throwaway admin bin/dev e2e creates in this stack only. */
+export function adminCredentials(): Credentials {
+  const email = process.env.E2E_ADMIN_EMAIL
+  const password = process.env.E2E_ADMIN_PASSWORD
+  if (!email || !password) throw new Error('E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD are not set; run bin/dev e2e')
+  return { email, password }
+}
+
+/** Signs in through /api/auth/login; the request context keeps the session cookie. */
+export async function signInThroughApi(request: APIRequestContext, { email, password }: Credentials): Promise<void> {
+  const response = await request.post('/api/auth/login', { data: { email, password } })
+  expect(response.ok(), await response.text()).toBe(true)
+}
+
+/** Signs in through the sign-in page, as a person would. */
+export async function signInThroughPage(page: Page, { email, password }: Credentials): Promise<void> {
+  const form = page.getByRole('form', { name: 'Sign in' })
+  await form.getByLabel('Email').fill(email)
+  await form.getByLabel('Password').fill(password)
+  await form.getByRole('button', { name: 'Sign in' }).click()
+}
+
 export const QUESTION = 'What is the total revenue by product type?'
 export const CHART_TITLE = 'Total revenue by product type'
 export const EXPECTED_SQL =

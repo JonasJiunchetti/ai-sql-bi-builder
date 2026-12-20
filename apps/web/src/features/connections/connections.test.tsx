@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../app/App.tsx';
+import { meResponse } from '../../test/me.ts';
 
 type Handler = (body: unknown) => Response;
 
@@ -19,6 +20,8 @@ const sample = {
 /** Answers "METHOD /path"; anything not listed fails the test through a 500. */
 function mockApi(routes: Record<string, Handler>) {
   const mock = vi.fn((url: string, init?: RequestInit) => {
+    const signedIn = meResponse(url);
+    if (signedIn) return Promise.resolve(signedIn);
     const key = `${init?.method ?? 'GET'} ${url}`;
     if (key === 'GET /api/health') {
       return Promise.resolve(Response.json({ status: 'ok', database: 'ok' }));
