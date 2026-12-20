@@ -206,7 +206,7 @@ def token(): return base64.urlsafe_b64encode(os.urandom(24)).decode()
 print("POSTGRES_PASSWORD=" + token())
 print("SAMPLEDB_PASSWORD=" + token())
 print("SAMPLEDB_READER_PASSWORD=" + token())
-print("CONNECTION_ENCRYPTION_KEY=" + base64.urlsafe_b64encode(os.urandom(32)).decode())
+print("ENCRYPTION_KEYS=" + base64.urlsafe_b64encode(os.urandom(32)).decode())
 print("E2E_ADMIN_PASSWORD=" + token())
 ')"
     cp .env.example .env

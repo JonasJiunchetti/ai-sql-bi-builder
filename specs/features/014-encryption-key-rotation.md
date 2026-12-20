@@ -1,7 +1,7 @@
 # F014: Encryption Key Rotation
 
 ## Status
-proposed
+done
 
 ## Source
 Milestone M4 in [`../product.md`](../product.md) and its brief [`../briefs/M4-admin-managed-settings.md`](../briefs/M4-admin-managed-settings.md) ("Encryption"); foundations Part B, "Encryption key list and rotation".

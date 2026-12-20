@@ -11,6 +11,7 @@ from sqlalchemy import text
 from bibuilder.core.config import get_settings
 from bibuilder.core.db import get_engine
 from tests.conftest import TARGET_ROLES
+from tests.keys import use_keys
 
 pytestmark = pytest.mark.usefixtures("no_connections", "encryption_key")
 
@@ -121,7 +122,7 @@ async def test_own_database_is_rejected(client: AsyncClient) -> None:
 async def test_missing_key_blocks_saving_but_not_testing(
     client: AsyncClient, target_database: Details, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(get_settings(), "connection_encryption_key", SecretStr(""))
+    use_keys(monkeypatch)
 
     saved = await client.post("/api/connections", json={"name": "Sales", **target_database})
     tested = await client.post("/api/connections/test", json=target_database)
@@ -135,9 +136,7 @@ async def test_changed_key_asks_to_add_the_connection_again(
     client: AsyncClient, target_database: Details, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     created = await _create(client, target_database)
-    monkeypatch.setattr(
-        get_settings(), "connection_encryption_key", SecretStr(Fernet.generate_key().decode())
-    )
+    use_keys(monkeypatch, Fernet.generate_key().decode())
 
     response = await client.get(f"/api/connections/{created['id']}/schema")
 
