@@ -12,6 +12,24 @@ export interface Dashboard {
   updated_at: string;
 }
 
+/** A column a chart is filtered by (F008). */
+export interface DateColumn {
+  schema: string;
+  table: string;
+  column: string;
+}
+
+export interface DateCandidate extends DateColumn {
+  /** `table.column`, schema-qualified when needed. */
+  label: string;
+}
+
+/** Whole dates, `YYYY-MM-DD`, as stored in the database. Null: that end is open. */
+export interface DateRange {
+  from: string | null;
+  to: string | null;
+}
+
 export interface SavedChart {
   id: number;
   title: string;
@@ -19,6 +37,8 @@ export interface SavedChart {
   sql: string;
   /** Null: the tile is a table. */
   chart_spec: ChartSpec | null;
+  /** Null: the date range does not filter this chart. */
+  date_column: DateColumn | null;
   x: number;
   y: number;
   w: number;
@@ -36,12 +56,17 @@ export interface ChartRun {
   /** The saved spec, checked against this result. */
   chart: ChartSpec | null;
   chart_note: string | null;
+  /** Null: no range was asked for. */
+  date_filter: 'applied' | 'not_applicable' | null;
+  /** The SQL that ran, with the date condition, when the filter applied. */
+  filtered_sql: string | null;
 }
 
 export interface NewChart {
   title: string;
   sql: string;
   chart_spec: ChartSpec | null;
+  date_column?: DateColumn | null;
 }
 
 /** Where a chart sits, and optionally its new title and type (F007). */
@@ -74,7 +99,30 @@ export const addChart = (dashboardId: number, chart: NewChart) =>
   postJson<SavedChart>(`/dashboards/${dashboardId}/charts`, chart);
 export const removeChart = (dashboardId: number, chartId: number) =>
   deleteResource(`/dashboards/${dashboardId}/charts/${chartId}`);
-export const runChart = (dashboardId: number, chartId: number, signal?: AbortSignal) =>
-  postJson<ChartRun>(`/dashboards/${dashboardId}/charts/${chartId}/run`, undefined, { signal });
+export const runChart = (
+  dashboardId: number,
+  chartId: number,
+  range: DateRange,
+  signal?: AbortSignal,
+) =>
+  postJson<ChartRun>(
+    `/dashboards/${dashboardId}/charts/${chartId}/run`,
+    range.from || range.to ? { from: range.from, to: range.to } : undefined,
+    { signal },
+  );
+export const setDateColumn = (
+  dashboardId: number,
+  chartId: number,
+  dateColumn: DateColumn | null,
+) =>
+  patchJson<SavedChart>(`/dashboards/${dashboardId}/charts/${chartId}`, {
+    date_column: dateColumn,
+  });
+export const listDateColumns = (connectionId: number, sql: string, signal?: AbortSignal) =>
+  postJson<{ columns: DateCandidate[] }>(
+    '/dashboards/date-columns',
+    { connection_id: connectionId, sql },
+    { signal },
+  ).then((body) => body.columns);
 export const saveLayout = (dashboardId: number, charts: TileUpdate[]) =>
   putJson<DashboardDetail>(`/dashboards/${dashboardId}/layout`, { charts });

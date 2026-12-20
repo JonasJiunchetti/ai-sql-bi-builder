@@ -36,6 +36,8 @@ class DashboardChart(Base):
     sql: Mapped[str] = mapped_column(Text)
     chart_spec: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """Null: the tile is a table."""
+    date_column: Mapped[dict[str, str] | None] = mapped_column(JSONB)
+    """{schema, table, column} the dashboard's date range filters. Null: no date filter."""
     x: Mapped[int]
     y: Mapped[int]
     w: Mapped[int]

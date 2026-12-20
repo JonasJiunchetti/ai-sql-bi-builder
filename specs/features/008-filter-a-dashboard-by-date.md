@@ -1,7 +1,7 @@
 # F008: Filter a Dashboard by Date
 
 ## Status
-proposed
+done
 
 ## Source
 Milestone M2 in [`../product.md`](../product.md) ("reruns on current data"). The owner decided at `/plan-dev M2`:

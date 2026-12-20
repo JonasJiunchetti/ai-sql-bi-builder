@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { GripVerticalIcon, Settings2Icon, Trash2Icon } from 'lucide-react';
+import { CalendarIcon, GripVerticalIcon, Settings2Icon, Trash2Icon } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
 import { fittingTypes } from '../../shared/charts/fit.ts';
@@ -36,8 +36,11 @@ import { ErrorMessage } from '../../shared/ui/error-message.tsx';
 import { Input } from '../../shared/ui/input.tsx';
 import { Label } from '../../shared/ui/label.tsx';
 import { ResultTable } from '../query/ResultTable.tsx';
-import { MAX_TITLE, runChart, type SavedChart } from './api.ts';
+import { type DateRange, MAX_TITLE, runChart, type SavedChart } from './api.ts';
+import { columnKey, columnLabel, effectiveKey, findColumn } from './dateColumns.ts';
+import { DateColumnSelect } from './DateColumnSelect.tsx';
 import { limitTileRuns } from './limit.ts';
+import { useDateColumns, useSetDateColumn } from './useDashboards.ts';
 
 type View = 'chart' | 'table' | 'sql';
 
@@ -55,6 +58,9 @@ const TYPE_NAMES: Record<ChartType, string> = {
 
 interface Props {
   dashboardId: number;
+  connectionId: number;
+  /** The dashboard's date range; empty ends mean open. Not saved anywhere. */
+  range: DateRange;
   /** The chart with any unsaved title applied. */
   chart: SavedChart;
   /** A type picked in edit mode and not saved yet. */
@@ -69,10 +75,19 @@ interface Props {
 
 /** One saved chart. It runs on its own, so a slow or broken tile does not hold up the others. */
 export function ChartTile(props: Props) {
-  const { dashboardId, chart, draftType, round, editing, onEdit, onRemove, removing } = props;
+  const { dashboardId, connectionId, range, chart, draftType, round, editing } = props;
+  const { onEdit, onRemove, removing } = props;
   const run = useQuery({
-    queryKey: ['dashboard-run', dashboardId, chart.id, round],
-    queryFn: ({ signal }) => limitTileRuns(() => runChart(dashboardId, chart.id, signal)),
+    queryKey: [
+      'dashboard-run',
+      dashboardId,
+      chart.id,
+      round,
+      range.from,
+      range.to,
+      chart.date_column && columnKey(chart.date_column),
+    ],
+    queryFn: ({ signal }) => limitTileRuns(() => runChart(dashboardId, chart.id, range, signal)),
     // Results are never kept: each opening shows current data.
     gcTime: 0,
     staleTime: Infinity,
@@ -117,6 +132,7 @@ export function ChartTile(props: Props) {
             </Button>
           ))}
         </div>
+        <DateColumnDialog dashboardId={dashboardId} connectionId={connectionId} chart={chart} />
         {editing ? (
           <EditTile
             title={chart.title}
@@ -128,9 +144,21 @@ export function ChartTile(props: Props) {
           <RemoveChart title={chart.title} onConfirm={onRemove} disabled={removing} />
         )}
       </header>
+      <p className="truncate text-xs text-muted-foreground">
+        {chart.date_column ? `Date column: ${columnLabel(chart.date_column)}` : 'No date filter'}
+      </p>
+      {outcome?.date_filter === 'not_applicable' && (
+        <p role="status" className="text-xs text-muted-foreground">
+          The date range does not apply to this chart
+        </p>
+      )}
       <div className="min-h-0 flex-1 overflow-auto">
         {view === 'sql' ? (
-          <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{chart.sql}</pre>
+          <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">
+            {outcome?.date_filter === 'applied' && outcome.filtered_sql
+              ? outcome.filtered_sql
+              : chart.sql}
+          </pre>
         ) : run.isPending ? (
           <p role="status" className="text-sm text-muted-foreground">
             Running…
@@ -155,6 +183,87 @@ export function ChartTile(props: Props) {
         ) : null}
       </div>
     </article>
+  );
+}
+
+interface DateColumnDialogProps {
+  dashboardId: number;
+  connectionId: number;
+  chart: SavedChart;
+}
+
+/** FR-2: change the saved chart's date column, or set none. Works in view mode too. */
+function DateColumnDialog({ dashboardId, connectionId, chart }: DateColumnDialogProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label={`Date column of ${chart.title}`}>
+          <CalendarIcon />
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        {open && (
+          <DateColumnForm
+            dashboardId={dashboardId}
+            connectionId={connectionId}
+            chart={chart}
+            onDone={() => setOpen(false)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DateColumnForm(props: DateColumnDialogProps & { onDone: () => void }) {
+  const { dashboardId, connectionId, chart, onDone } = props;
+  const [picked, setPicked] = useState<string | null>(null);
+  const candidates = useDateColumns(connectionId, chart.sql);
+  const set = useSetDateColumn();
+  const key = effectiveKey(picked, chart.date_column, candidates.data);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (set.isPending) return;
+    set.mutate(
+      {
+        id: dashboardId,
+        chartId: chart.id,
+        dateColumn: findColumn(key, candidates.data, chart.date_column),
+      },
+      { onSuccess: onDone },
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle>Date column</DialogTitle>
+        <DialogDescription>
+          The dashboard date range filters “{chart.title}” by this column.
+        </DialogDescription>
+      </DialogHeader>
+      <DateColumnSelect
+        id={`date-column-${chart.id}`}
+        connectionId={connectionId}
+        sql={chart.sql}
+        picked={picked}
+        current={chart.date_column}
+        onPick={setPicked}
+      />
+      {set.error && <ErrorMessage error={set.error} />}
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
+            Cancel
+          </Button>
+        </DialogClose>
+        <Button type="submit" disabled={set.isPending || candidates.isPending}>
+          {set.isPending ? 'Saving…' : 'Save'}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 

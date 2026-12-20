@@ -6,10 +6,13 @@ import {
   deleteDashboard,
   getDashboard,
   listDashboards,
+  listDateColumns,
+  type DateColumn,
   type NewChart,
   removeChart,
   renameDashboard,
   saveLayout,
+  setDateColumn,
   type TileUpdate,
 } from './api.ts';
 
@@ -64,3 +67,16 @@ export function useSaveLayout() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: DASHBOARDS_KEY }),
   });
 }
+
+export const useSetDateColumn = () =>
+  useDashboardsMutation(
+    ({ id, chartId, dateColumn }: { id: number; chartId: number; dateColumn: DateColumn | null }) =>
+      setDateColumn(id, chartId, dateColumn),
+  );
+
+/** The date and timestamp columns of the tables the SQL reads. */
+export const useDateColumns = (connectionId: number, sql: string) =>
+  useQuery({
+    queryKey: ['date-columns', connectionId, sql],
+    queryFn: ({ signal }) => listDateColumns(connectionId, sql, signal),
+  });

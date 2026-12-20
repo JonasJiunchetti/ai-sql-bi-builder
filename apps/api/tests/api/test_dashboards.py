@@ -446,3 +446,345 @@ async def test_positions_must_be_integers(client: AsyncClient, target_database: 
 async def test_a_layout_for_an_unknown_dashboard_is_404(client: AsyncClient) -> None:
     response = await _layout(client, 999_999, [])
     assert response.status_code == 404
+
+
+# F008: filter a dashboard by date
+
+EVENT_COLUMN = {"schema": "public", "table": "events", "column": "happened_at"}
+BY_KIND = "select kind, sum(amount) as amount from events group by kind order by kind"
+TOTAL = "select sum(amount) as amount from events"
+
+
+@pytest.fixture
+def events(target_database: Details) -> Iterator[psycopg.Connection[Any]]:
+    """A table with a timestamp column and a date column, in the target database."""
+    dsn = get_settings().database_url(target_database["database"])
+    with psycopg.connect(dsn.replace("postgresql+psycopg", "postgresql"), autocommit=True) as conn:
+        conn.execute("DROP TABLE IF EXISTS events")
+        conn.execute(
+            "CREATE TABLE events (kind text, amount integer, "
+            "happened_at timestamp, day date, at_tz timestamptz, note text)"
+        )
+        conn.execute(
+            "INSERT INTO events (kind, amount, happened_at, day) VALUES "
+            "('a', 1, '2026-01-05 10:00', '2026-01-05'), "
+            "('b', 20, '2026-01-31 23:00', '2026-01-31'), "
+            "('a', 300, '2026-02-01 00:00', '2026-02-01'), "
+            "('b', 4000, '2026-03-10 12:00', '2026-03-10')"
+        )
+        conn.execute(f"GRANT SELECT ON events TO {target_database['username']}")
+        yield conn
+        conn.execute("DROP TABLE IF EXISTS events")
+
+
+async def _save_dated(
+    client: AsyncClient, dashboard_id: int, sql: str, date_column: object = EVENT_COLUMN
+) -> Response:
+    return await client.post(
+        f"/api/dashboards/{dashboard_id}/charts",
+        json={"title": "Events", "sql": sql, "chart_spec": None, "date_column": date_column},
+    )
+
+
+async def _run_range(
+    client: AsyncClient, dashboard_id: int, chart_id: int, body: object | None
+) -> Response:
+    return await client.post(f"/api/dashboards/{dashboard_id}/charts/{chart_id}/run", json=body)
+
+
+async def _hand_written(client: AsyncClient, connection_id: int, sql: str) -> list[list[Any]]:
+    """What the same SQL gives when the condition is written by hand, through a plain query."""
+    response = await client.post(f"/api/connections/{connection_id}/query", json={"sql": sql})
+    assert response.status_code == 200, response.text
+    rows: list[list[Any]] = response.json()["rows"]
+    return rows
+
+
+async def test_a_filtered_run_matches_the_same_sql_written_by_hand(
+    client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
+) -> None:
+    connection_id = await _connect(client, target_database)
+    dashboard_id = await _dashboard(client, connection_id)
+    saved = await _save_dated(client, dashboard_id, BY_KIND)
+    assert saved.status_code == 201, saved.text
+    chart = saved.json()
+    assert chart["date_column"] == EVENT_COLUMN
+    detail = (await client.get(f"/api/dashboards/{dashboard_id}")).json()
+    assert detail["charts"][0]["date_column"] == EVENT_COLUMN
+
+    response = await _run_range(
+        client, dashboard_id, chart["id"], {"from": "2026-01-01", "to": "2026-01-31"}
+    )
+    assert response.status_code == 200, response.text
+    run = response.json()
+    assert run["error"] is None
+    assert run["date_filter"] == "applied"
+    assert "CAST('2026-02-01' AS DATE)" in run["filtered_sql"]
+    assert run["filtered_sql"] == run["result"]["sql"]
+    # The 23:00 row on the last day is in, the midnight row of the next day is out.
+    assert run["result"]["rows"] == [["a", "1"], ["b", "20"]]
+    by_hand = (
+        "select kind, sum(amount) as amount from events "
+        "where happened_at >= '2026-01-01' and happened_at < '2026-02-01' "
+        "group by kind order by kind"
+    )
+    assert run["result"]["rows"] == await _hand_written(client, connection_id, by_hand)
+
+
+async def test_a_kpi_shows_the_total_of_the_range_only(
+    client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
+) -> None:
+    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    chart = (await _save_dated(client, dashboard_id, TOTAL)).json()
+
+    everything = await _run_range(client, dashboard_id, chart["id"], None)
+    assert everything.json()["result"]["rows"] == [["4321"]]
+    assert everything.json()["date_filter"] is None
+    assert everything.json()["filtered_sql"] is None
+    empty = await _run_range(client, dashboard_id, chart["id"], {})
+    assert empty.json()["date_filter"] is None
+
+    month = await _run_range(
+        client, dashboard_id, chart["id"], {"from": "2026-01-01", "to": "2026-01-31"}
+    )
+    assert month.json()["result"]["rows"] == [["21"]]
+
+
+async def test_open_ended_ranges_and_a_single_day(
+    client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
+) -> None:
+    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    chart = (await _save_dated(client, dashboard_id, TOTAL)).json()
+
+    async def total(body: Details) -> str:
+        run = (await _run_range(client, dashboard_id, chart["id"], body)).json()
+        assert run["date_filter"] == "applied", run
+        value: str = run["result"]["rows"][0][0]
+        return value
+
+    assert await total({"from": "2026-02-01"}) == "4300"
+    assert await total({"to": "2026-01-31"}) == "21"
+    assert await total({"from": "2026-01-31", "to": "2026-01-31"}) == "20"
+    assert await total({"from": "2026-01-31", "to": None}) == "4320"
+
+
+async def test_a_date_column_works_on_a_date_type_and_with_an_alias(
+    client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
+) -> None:
+    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    column = {**EVENT_COLUMN, "column": "day"}
+    chart = (
+        await _save_dated(client, dashboard_id, "select sum(e.amount) from events e", column)
+    ).json()
+    run = (await _run_range(client, dashboard_id, chart["id"], {"to": "2026-01-31"})).json()
+    assert run["date_filter"] == "applied"
+    assert run["result"]["rows"] == [["21"]]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select count(*) from events a join events b on a.kind = b.kind",
+        "select amount from events union all select amount from events",
+    ],
+)
+async def test_sql_that_cannot_take_the_condition_runs_unfiltered_with_the_note(
+    client: AsyncClient, target_database: Details, events: psycopg.Connection[Any], sql: str
+) -> None:
+    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    chart = (await _save_dated(client, dashboard_id, sql)).json()
+    plain = (await _run_range(client, dashboard_id, chart["id"], None)).json()
+    run = (await _run_range(client, dashboard_id, chart["id"], {"from": "2026-03-01"})).json()
+    assert run["error"] is None
+    assert run["date_filter"] == "not_applicable"
+    assert run["filtered_sql"] is None
+    assert run["result"]["rows"] == plain["result"]["rows"]
+
+
+async def test_a_chart_without_a_date_column_runs_unfiltered_with_the_note(
+    client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
+) -> None:
+    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    chart = (await _save_dated(client, dashboard_id, TOTAL, None)).json()
+    assert chart["date_column"] is None
+    run = (await _run_range(client, dashboard_id, chart["id"], {"from": "2026-03-01"})).json()
+    assert run["date_filter"] == "not_applicable"
+    assert run["result"]["rows"] == [["4321"]]
+    # Charts saved the F006 way, without the field, still work.
+    old = (await _save(client, dashboard_id, "select 1 as one", None)).json()
+    assert old["date_column"] is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"from": "2026-02-01", "to": "2026-01-31"},
+        {"from": "2026-13-01"},
+        {"from": "2026-02-30"},
+        {"to": "31/01/2026"},
+        {"from": "2026-01-01T00:00:00"},
+        {"from": 20260101},
+        {"from": ""},
+    ],
+)
+async def test_a_bad_range_is_refused_and_nothing_runs(
+    client: AsyncClient,
+    target_database: Details,
+    events: psycopg.Connection[Any],
+    body: Details,
+) -> None:
+    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    chart = (await _save_dated(client, dashboard_id, TOTAL)).json()
+    response = await _run_range(client, dashboard_id, chart["id"], body)
+    assert response.status_code == 422, response.text
+    assert "result" not in response.json()
+
+
+@pytest.mark.parametrize(
+    ("column", "why"),
+    [
+        ({"schema": "public", "table": "events", "column": "kind"}, "date or timestamp"),
+        ({"schema": "public", "table": "events", "column": "missing"}, "date or timestamp"),
+        ({"schema": "public", "table": "orders", "column": "placed_on"}, "table this SQL reads"),
+        ({"schema": "other", "table": "events", "column": "day"}, "table this SQL reads"),
+    ],
+)
+async def test_a_wrong_date_column_is_refused_on_save_and_on_patch(
+    client: AsyncClient,
+    target_database: Details,
+    events: psycopg.Connection[Any],
+    column: Details,
+    why: str,
+) -> None:
+    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    refused = await _save_dated(client, dashboard_id, TOTAL, column)
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"]["code"] == "invalid_date_column"
+    assert why in refused.json()["detail"]["message"]
+    assert (await client.get(f"/api/dashboards/{dashboard_id}")).json()["charts"] == []
+
+    chart = (await _save_dated(client, dashboard_id, TOTAL, EVENT_COLUMN)).json()
+    patched = await client.patch(
+        f"/api/dashboards/{dashboard_id}/charts/{chart['id']}", json={"date_column": column}
+    )
+    assert patched.status_code == 422, patched.text
+    assert patched.json()["detail"]["code"] == "invalid_date_column"
+    opened = (await client.get(f"/api/dashboards/{dashboard_id}")).json()
+    assert opened["charts"][0]["date_column"] == EVENT_COLUMN
+
+
+async def test_the_date_column_can_be_changed_and_removed(
+    client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
+) -> None:
+    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    chart = (await _save_dated(client, dashboard_id, TOTAL, None)).json()
+    url = f"/api/dashboards/{dashboard_id}/charts/{chart['id']}"
+
+    day = {**EVENT_COLUMN, "column": "day"}
+    patched = await client.patch(url, json={"date_column": day})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["date_column"] == day
+    assert patched.json()["x"] == chart["x"]
+    run = (await _run_range(client, dashboard_id, chart["id"], {"to": "2026-01-31"})).json()
+    assert run["result"]["rows"] == [["21"]]
+
+    removed = await client.patch(url, json={"date_column": None})
+    assert removed.status_code == 200
+    assert removed.json()["date_column"] is None
+    run = (await _run_range(client, dashboard_id, chart["id"], {"to": "2026-01-31"})).json()
+    assert run["date_filter"] == "not_applicable"
+
+    assert (await client.patch(url, json={})).status_code == 422
+    missing = await client.patch(
+        f"/api/dashboards/{dashboard_id}/charts/999999", json={"date_column": None}
+    )
+    assert missing.status_code == 404
+
+
+async def test_the_layout_endpoint_keeps_the_date_column(
+    client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
+) -> None:
+    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    chart = (await _save_dated(client, dashboard_id, TOTAL)).json()
+    response = await _layout(
+        client,
+        dashboard_id,
+        [{"id": chart["id"], "x": 1, "y": 0, "w": 6, "h": 4}],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["charts"][0]["date_column"] == EVENT_COLUMN
+
+
+async def _candidates(client: AsyncClient, connection_id: int, sql: str) -> Response:
+    return await client.post(
+        "/api/dashboards/date-columns", json={"connection_id": connection_id, "sql": sql}
+    )
+
+
+async def test_the_candidate_columns_come_from_the_tables_the_sql_reads(
+    client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
+) -> None:
+    connection_id = await _connect(client, target_database)
+
+    def labels(response: Response) -> list[str]:
+        assert response.status_code == 200, response.text
+        return [c["label"] for c in response.json()["columns"]]
+
+    both = await _candidates(
+        client, connection_id, "select * from events e join orders o on o.id = e.amount"
+    )
+    assert labels(both) == [
+        "events.happened_at",
+        "events.day",
+        "events.at_tz",
+        "orders.placed_on",
+    ]
+    assert both.json()["columns"][3] == {
+        "schema": "public",
+        "table": "orders",
+        "column": "placed_on",
+        "label": "orders.placed_on",
+    }
+    assert labels(await _candidates(client, connection_id, "select * from public.orders")) == [
+        "orders.placed_on"
+    ]
+    assert labels(await _candidates(client, connection_id, "select * from customers")) == []
+    assert labels(await _candidates(client, connection_id, "select 1")) == []
+    with_cte = "with t as (select * from orders) select * from t"
+    assert labels(await _candidates(client, connection_id, with_cte)) == ["orders.placed_on"]
+
+
+async def test_a_schema_other_than_public_is_named_in_the_label(
+    client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
+) -> None:
+    connection_id = await _connect(client, target_database)
+    events.execute("CREATE SCHEMA IF NOT EXISTS archive")
+    events.execute("CREATE TABLE archive.events (happened_at date)")
+    events.execute(f"GRANT USAGE ON SCHEMA archive TO {target_database['username']}")
+    events.execute(f"GRANT SELECT ON archive.events TO {target_database['username']}")
+    try:
+        both = await _candidates(
+            client,
+            connection_id,
+            "select 1 from archive.events a join public.events p on true",
+        )
+        assert both.status_code == 200, both.text
+        assert [c["label"] for c in both.json()["columns"]] == [
+            "archive.events.happened_at",
+            "public.events.happened_at",
+            "events.day",
+            "events.at_tz",
+        ]
+    finally:
+        events.execute("DROP SCHEMA archive CASCADE")
+
+
+async def test_the_candidates_endpoint_takes_only_sql_the_guard_accepts(
+    client: AsyncClient, target_database: Details
+) -> None:
+    connection_id = await _connect(client, target_database)
+    refused = await _candidates(client, connection_id, "delete from orders")
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["code"] == "sql_rejected"
+    missing = await _candidates(client, 999999, "select 1")
+    assert missing.status_code == 404
