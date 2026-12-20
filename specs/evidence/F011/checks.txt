@@ -1,0 +1,44 @@
+## The admin adds a viewer with a temporary password
+stored: victor.viewer@example.com|viewer|t
+Victor signs in with the temporary password -> http://localhost:8080/password
+after choosing a new password -> http://localhost:8080/dashboards
+
+## An email already used, in another letter case
+users with that email: 1
+
+## A builder who owns two dashboards
+Bruno creates "Bruno sales by week" -> 201
+Bruno creates "Bruno stock" -> 201
+owners: Bruno sales by week, Bruno stock
+
+## Delete without a receiver is refused; a viewer cannot receive
+DELETE without receiver_id -> 409 {"detail":{"dashboards":[{"id":3,"name":"Bruno sales by week"},{"id":4,"name":"Bruno stock"}],"code":"receiver_required","message":"Bruno Builder owns dashboards (“Bruno sales by week”, “Bruno stock”). Choose a builder or admin to receive them before you delete them."}}
+DELETE with a viewer as receiver -> 422 {"detail":{"code":"invalid_receiver","message":"Only a builder or an admin can receive dashboards, because only they can edit them."}}
+Bruno still exists: 1
+receiver choices: ["Choose a builder or admin…","Ana Admin (Admin, ana.admin@example.com)"]
+Delete button enabled without a receiver: false
+after delete: user rows 0 , sessions 0
+dashboards now: Bruno sales by week -> Ana Admin; Bruno stock -> Ana Admin
+Bruno's old cookie: GET /api/auth/me -> 401
+
+## Demoting an owner of dashboards to viewer needs a receiver
+Beto creates "Beto margins" -> 201
+PATCH role=viewer without receiver_id -> 409 {"detail":{"dashboards":[{"id":5,"name":"Beto margins"}],"code":"receiver_required","message":"Beto Builder owns dashboards (“Beto margins”). Choose a builder or admin to receive them before you make them a viewer."}}
+Beto now: viewer ; "Beto margins" owner: Ana Admin
+Beto's session after the role change: GET /api/auth/me -> 401
+
+## Reset password
+Victor's session after the reset: GET /api/auth/me -> 401
+old password -> 401
+temporary password -> 200 {"id":3,"email":"victor.viewer@example.com","name":"Victor Viewer","role":"viewer","must_change_password":true}
+
+## The only admin cannot delete or demote themselves
+admins: ana.admin@example.com
+DELETE own account -> 409 {"detail":{"code":"not_allowed","message":"You cannot delete your own account. Ask another admin."}}
+PATCH own role to builder -> 409 {"detail":{"code":"not_allowed","message":"You cannot change your own role. Ask another admin."}}
+own row has buttons: 0
+
+## Non-admins get 403 on every /api/users route
+viewer Victor: GET /api/users -> 403; POST /api/users -> 403; PATCH /api/users/3 -> 403; POST /api/users/3/password -> 403; DELETE /api/users/3 -> 403
+builder Bia: GET /api/users -> 403; POST /api/users -> 403; PATCH /api/users/3 -> 403; POST /api/users/3/password -> 403; DELETE /api/users/3 -> 403
+message: {"detail":{"code":"forbidden","message":"Your role (viewer) cannot manage users. Ask an admin if you need to."}}

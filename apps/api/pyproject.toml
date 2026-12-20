@@ -15,6 +15,7 @@ dependencies = [
     "sqlglot>=30,<31",
     "groq>=1.7.0",
     "google-genai>=3.9.0",
+    "argon2-cffi>=25.1,<26",
 ]
 
 [dependency-groups]
@@ -87,4 +88,13 @@ ignore_imports = [
     "bibuilder.modules.llm.** -> groq",
     "bibuilder.modules.llm.** -> google",
 ]
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+# Passwords are hashed in one place (docs/foundations.md Part B, "Password hashing").
+name = "Only modules/accounts imports argon2"
+type = "forbidden"
+source_modules = ["bibuilder"]
+forbidden_modules = ["argon2"]
+ignore_imports = ["bibuilder.modules.accounts.** -> argon2"]
 unmatched_ignore_imports_alerting = "none"

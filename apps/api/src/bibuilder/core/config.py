@@ -36,6 +36,17 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-3.5-flash-lite"
 
+    session_idle_days: int = Field(default=7, ge=1)
+    """A session not used for this long ends."""
+    session_max_days: int = Field(default=30, ge=1)
+    """A session ends this long after sign-in, used or not."""
+
+    @property
+    def cookie_secure(self) -> bool:
+        """The session cookie is `Secure` outside the stacks that run on this machine over plain
+        HTTP (local, test, ci), as docs/foundations.md §7.1 asks."""
+        return self.app_env not in FAKE_ALLOWED_ENVS
+
     @model_validator(mode="after")
     def _fake_provider_only_outside_production(self) -> Settings:
         if self.app_env not in FAKE_ALLOWED_ENVS:

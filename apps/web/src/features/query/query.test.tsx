@@ -4,12 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App.tsx';
 import type { QueryResult } from './api.ts';
 import { compareValues } from './sortValues.ts';
+import { meResponse } from '../../test/me.ts';
 
 const connection = { id: 7, name: 'Sales', host: 'h', port: 5432, database: 'd', is_sample: false };
 
 function mockQuery(answer: () => Response | Promise<Response>) {
   const sent: unknown[] = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    const signedIn = meResponse(url);
+    if (signedIn) return Promise.resolve(signedIn);
     if (url === '/api/connections/7/query') {
       sent.push(JSON.parse(init?.body as string));
       return Promise.resolve(answer());

@@ -40,7 +40,7 @@ We'll know we're right when **a contact uses a saved dashboard in their weekly o
 |---|---|---|---|---|
 | M1 | Ask and see | A user connects a read-only Postgres database, asks a question in plain language, and sees the SQL, a result table and a chart | complete | F001, F002, F003, F004, F005 |
 | M2 | Save and reuse | A user saves charts into a dashboard template that reruns on current data whenever it's opened | complete | F006, F007, F008 |
-| M3 | Accounts and access | Executives and employees sign in with their own account, and their role decides what they can do: viewers open the dashboards shared with them, builders also ask questions and create and share dashboards, admins also manage connections and users. Executives open dashboards without building anything | pending | F010, F011, F012, F013 |
+| M3 | Accounts and access | Executives and employees sign in with their own account, and their role decides what they can do: viewers open the dashboards shared with them, builders also ask questions and create and share dashboards, admins also manage connections and users. Executives open dashboards without building anything | complete | F010, F011, F012, F013 |
 | M4 | Learn from approval | Users approve or reject generated charts and dashboards, and later output follows the company's preferences | pending | — |
 
 ## Open Questions

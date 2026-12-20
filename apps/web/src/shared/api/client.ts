@@ -40,6 +40,15 @@ async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(status, `The server could not complete the request (${status}).`);
 }
 
+/** Codes after which the signed-in state must be read again (docs/architecture.md, M3). */
+export type SessionProblem = 'not_signed_in' | 'password_change_required';
+let onSessionProblem: (code: SessionProblem) => void = () => undefined;
+
+/** The app shell registers this, to send the user to the sign-in or new-password page. */
+export function setSessionProblemHandler(handler: (code: SessionProblem) => void): void {
+  onSessionProblem = handler;
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
@@ -51,7 +60,18 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'The server did not answer. Check that the app is running.');
   }
-  if (!response.ok) throw await toApiError(response);
+  if (!response.ok) {
+    const error = await toApiError(response);
+    // Who is signed in, and signing in, answer for themselves: their callers read the code.
+    const ownAnswer = path === '/auth/me' || path === '/auth/login';
+    if (
+      !ownAnswer &&
+      (error.code === 'not_signed_in' || error.code === 'password_change_required')
+    ) {
+      onSessionProblem(error.code);
+    }
+    throw error;
+  }
   return response;
 }
 
@@ -84,4 +104,14 @@ export const putJson = <T>(path: string, body: unknown) => sendJson<T>('PUT', pa
 
 export async function deleteResource(path: string): Promise<void> {
   await request(path, { method: 'DELETE' });
+}
+
+/** A write that answers 204 No Content. */
+export async function postNoContent(path: string, body?: unknown): Promise<void> {
+  await request(path, {
+    method: 'POST',
+    ...(body === undefined
+      ? {}
+      : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
+  });
 }

@@ -5,6 +5,7 @@ import { App } from '../../app/App.tsx';
 import type { QueryResult } from '../query/api.ts';
 import type { QuestionAnswer } from '../questions/api.ts';
 import type { ChartRun, Dashboard, DashboardDetail, SavedChart } from './api.ts';
+import { meResponse } from '../../test/me.ts';
 
 // jsdom cannot draw on a canvas, so the chart library is stubbed.
 const chart = vi.hoisted(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() }));
@@ -46,6 +47,10 @@ const weekly: Dashboard = {
   connection_id: 7,
   connection_name: 'Sales',
   chart_count: 1,
+  owner_id: 1,
+  owner_name: 'Test admin',
+  shared_with_everyone: false,
+  shared_with_you: false,
   created_at: '2026-12-15T10:00:00Z',
   updated_at: '2026-12-15T10:00:00Z',
 };
@@ -67,6 +72,8 @@ type Handler = (body: unknown) => Response | Promise<Response>;
 function mockApi(routes: Record<string, Handler>) {
   const calls: { route: string; body: unknown }[] = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    const signedIn = meResponse(url);
+    if (signedIn) return Promise.resolve(signedIn);
     const route = `${init?.method ?? 'GET'} ${url}`;
     const body: unknown = init?.body ? JSON.parse(init.body as string) : undefined;
     calls.push({ route, body });
@@ -206,8 +213,8 @@ describe('the dashboards', () => {
       'href',
       '/dashboards/3',
     );
-    expect(screen.getByText('On Sales · 1 chart')).toBeInTheDocument();
-    expect(screen.getByText('On Sales · 2 charts')).toBeInTheDocument();
+    expect(screen.getByText('On Sales · 1 chart · By Test admin')).toBeInTheDocument();
+    expect(screen.getByText('On Sales · 2 charts · By Test admin')).toBeInTheDocument();
   });
 
   it('runs every tile on its own, a failure stays in its tile, and Refresh runs them again', async () => {

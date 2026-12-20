@@ -30,13 +30,14 @@ Quality (target: api | web; default: both)
 
 Tools
   migrate [args]        Alembic (default: upgrade head)
+  create-admin          Create the first admin (asks for email, name and password; refuses if one exists)
   psql [args]           psql against the app database
   uv <args>             uv inside the api container (e.g. bin/dev uv add httpx)
   npm <args>            npm inside the web container (e.g. bin/dev npm install zod)
 
 End-to-end and CI
   e2e [playwright args] Run Playwright in its own throwaway compose project (ai-sql-bi-builder-e2e)
-  ci-env                Create .env from .env.example with throwaway secrets (CI; refuses if .env exists)
+  ci-env                Create .env from .env.example with throwaway secrets and e2e admin (CI; refuses if .env exists)
 
 Destructive
   reset-db              Drop the database volume and recreate it (asks for confirmation)
@@ -67,6 +68,11 @@ in_service() {
 }
 
 run_api() { in_service api "$@"; }
+
+# A value from .env (the last one wins, as in compose), or nothing.
+env_value() { sed -n "s/^$1=//p" .env | tail -n 1; }
+
+random_token() { head -c 24 /dev/urandom | base64 | tr '+/' '-_'; }
 run_web() { in_service web web-entrypoint "$@"; }
 
 targets() {
@@ -147,6 +153,11 @@ case "$cmd" in
     in_service api alembic "$@"
     ;;
 
+  create-admin)
+    require_env
+    in_service api python -m bibuilder.cli create_admin "$@"
+    ;;
+
   psql)
     require_env
     compose exec db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' psql "$@"
@@ -159,6 +170,13 @@ case "$cmd" in
     require_env
     # Own project, own volumes: never the dev project (compose.yaml fixes "name: ai-sql-bi-builder").
     e2e_project="ai-sql-bi-builder-e2e"
+    # A throwaway admin for this stack only: from .env when bin/dev ci-env wrote one, otherwise
+    # made up for this run. The journeys sign in with it (compose.e2e.yaml passes it on).
+    E2E_ADMIN_EMAIL="$(env_value E2E_ADMIN_EMAIL)"
+    E2E_ADMIN_PASSWORD="$(env_value E2E_ADMIN_PASSWORD)"
+    E2E_ADMIN_EMAIL="${E2E_ADMIN_EMAIL:-e2e-admin@example.test}"
+    E2E_ADMIN_PASSWORD="${E2E_ADMIN_PASSWORD:-$(random_token)}"
+    export E2E_ADMIN_EMAIL E2E_ADMIN_PASSWORD
     e2e_compose() {
       docker compose -p "$e2e_project" -f compose.yaml -f compose.override.yaml -f compose.e2e.yaml --profile e2e "$@"
     }
@@ -166,6 +184,8 @@ case "$cmd" in
     e2e_compose down -v --remove-orphans >/dev/null 2>&1 || true
     e2e_compose up -d --build --wait proxy sampledb
     e2e_compose exec -T api alembic upgrade head
+    printf '%s\n' "$E2E_ADMIN_PASSWORD" | e2e_compose exec -T api \
+      python -m bibuilder.cli create_admin --email "$E2E_ADMIN_EMAIL" --name "E2E admin" --password-stdin
     # A new named volume is owned by root; hand it to the host user before npm ci.
     e2e_compose run --rm --no-deps --user root e2e chown "${HOST_UID}:${HOST_GID}" /e2e/node_modules
     rc=0
@@ -187,6 +207,7 @@ print("POSTGRES_PASSWORD=" + token())
 print("SAMPLEDB_PASSWORD=" + token())
 print("SAMPLEDB_READER_PASSWORD=" + token())
 print("CONNECTION_ENCRYPTION_KEY=" + base64.urlsafe_b64encode(os.urandom(32)).decode())
+print("E2E_ADMIN_PASSWORD=" + token())
 ')"
     cp .env.example .env
     while IFS= read -r line; do

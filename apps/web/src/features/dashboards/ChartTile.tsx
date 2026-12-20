@@ -67,6 +67,8 @@ interface Props {
   draftType?: ChartType | undefined;
   /** Changes on Refresh, so every tile runs again. */
   round: number;
+  /** Settings and remove are shown only to the owner and admins (F012). */
+  editable: boolean;
   editing: boolean;
   onEdit: (change: { title: string; chart_type?: ChartType }) => void;
   onRemove: () => void;
@@ -75,7 +77,7 @@ interface Props {
 
 /** One saved chart. It runs on its own, so a slow or broken tile does not hold up the others. */
 export function ChartTile(props: Props) {
-  const { dashboardId, connectionId, range, chart, draftType, round, editing } = props;
+  const { dashboardId, connectionId, range, chart, draftType, round, editable, editing } = props;
   const { onEdit, onRemove, removing } = props;
   const run = useQuery({
     queryKey: [
@@ -132,8 +134,10 @@ export function ChartTile(props: Props) {
             </Button>
           ))}
         </div>
-        <DateColumnDialog dashboardId={dashboardId} connectionId={connectionId} chart={chart} />
-        {editing ? (
+        {editable && (
+          <DateColumnDialog dashboardId={dashboardId} connectionId={connectionId} chart={chart} />
+        )}
+        {!editable ? null : editing ? (
           <EditTile
             title={chart.title}
             spec={spec ?? null}

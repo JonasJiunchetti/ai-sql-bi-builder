@@ -1,7 +1,7 @@
 # F010: Sign In
 
 ## Status
-proposed
+done. Evidence: [F010](../evidence/F010/README.md)
 
 ## Source
 Milestone M3 in [`../product.md`](../product.md) ("sign in with their own account") and its Decisions (the app's own accounts, single tenant).

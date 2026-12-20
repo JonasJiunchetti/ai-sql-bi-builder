@@ -81,8 +81,32 @@ class DashboardOut(BaseModel):
     connection_id: int
     connection_name: str
     chart_count: int
+    owner_id: int | None
+    owner_name: str | None
+    """Null only for a dashboard saved before M3 and not yet given to the first admin."""
+    shared_with_everyone: bool
+    shared_with_you: bool
+    """Visible to the user asking through a share naming them, not as owner or admin."""
     created_at: datetime
     updated_at: datetime
+
+
+class SharedUser(BaseModel):
+    id: int
+    name: str
+    email: str
+
+
+class Shares(BaseModel):
+    everyone: bool
+    users: list[SharedUser]
+    """By name."""
+
+
+class SharesUpdate(BaseModel):
+    everyone: bool
+    user_ids: Annotated[list[int], Field(max_length=1_000)]
+    """Replaces the named users. The owner and admins see the dashboard anyway and are left out."""
 
 
 class DashboardList(BaseModel):

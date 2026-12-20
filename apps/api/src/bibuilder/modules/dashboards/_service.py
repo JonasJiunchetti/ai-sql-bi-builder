@@ -3,13 +3,15 @@
 from typing import Any, Literal
 
 from fastapi import status
-from sqlalchemy import Select, column, func, select, table
+from sqlalchemy import ColumnElement, Select, column, exists, func, or_, select, table, true, update
+from sqlalchemy import delete as delete_rows
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bibuilder.core.config import get_settings
 from bibuilder.core.errors import ApiError
 from bibuilder.modules import charts
+from bibuilder.modules.accounts import Holding, User
 from bibuilder.modules.connections import (
     ConnectionDetails,
     ConnectionUser,
@@ -25,7 +27,7 @@ from bibuilder.modules.dashboards._layout import (
     check_layout,
     next_position,
 )
-from bibuilder.modules.dashboards._models import Dashboard, DashboardChart
+from bibuilder.modules.dashboards._models import Dashboard, DashboardChart, DashboardShare
 from bibuilder.modules.dashboards._schemas import (
     MAX_CHARTS,
     ChartCreate,
@@ -42,6 +44,9 @@ from bibuilder.modules.dashboards._schemas import (
     DateColumnsRequest,
     ExecutionError,
     LayoutUpdate,
+    SharedUser,
+    Shares,
+    SharesUpdate,
     TileUpdate,
 )
 from bibuilder.modules.sqlguard import add_date_range, guard, tables_read
@@ -67,6 +72,42 @@ async def _get(session: AsyncSession, dashboard_id: int, *, lock: bool = False) 
     return dashboard
 
 
+def _shared_with(user_id: int) -> ColumnElement[bool]:
+    return exists().where(
+        DashboardShare.dashboard_id == Dashboard.id, DashboardShare.user_id == user_id
+    )
+
+
+def _visible_to(user: User) -> ColumnElement[bool]:
+    """Owner, admins, everyone when shared with everyone, and each user it is shared with (F013)."""
+    if user.role == "admin":
+        return true()
+    return or_(Dashboard.owner_id == user.id, Dashboard.shared_with_everyone, _shared_with(user.id))
+
+
+async def _get_visible(session: AsyncSession, dashboard_id: int, user: User) -> Dashboard:
+    """A dashboard the user cannot see answers 404, the same as one that does not exist."""
+    dashboard = await session.scalar(
+        select(Dashboard).where(Dashboard.id == dashboard_id, _visible_to(user))
+    )
+    if dashboard is None:
+        raise ApiError(
+            status.HTTP_404_NOT_FOUND, "dashboard_not_found", "This dashboard does not exist."
+        )
+    return dashboard
+
+
+async def check_can_edit(session: AsyncSession, dashboard_id: int, user: User) -> None:
+    """Builders edit their own dashboards; admins edit any (F012). Others who can see it get 403."""
+    dashboard = await _get_visible(session, dashboard_id, user)
+    if user.role != "admin" and dashboard.owner_id != user.id:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "forbidden",
+            "Only the owner of this dashboard or an admin can change it.",
+        )
+
+
 async def _get_chart(session: AsyncSession, dashboard_id: int, chart_id: int) -> DashboardChart:
     chart = await session.get(DashboardChart, chart_id)
     if chart is None or chart.dashboard_id != dashboard_id:
@@ -76,47 +117,62 @@ async def _get_chart(session: AsyncSession, dashboard_id: int, chart_id: int) ->
     return chart
 
 
-def _summaries() -> Select[tuple[Dashboard, Any, int]]:
+def _summaries(user: User) -> Select[tuple[Dashboard, Any, int, Any, bool]]:
     chart_count = (
         select(func.count())
         .where(DashboardChart.dashboard_id == Dashboard.id)
         .correlate(Dashboard)
         .scalar_subquery()
     )
-    return select(Dashboard, _connections.c.name, chart_count).join(
-        _connections, _connections.c.id == Dashboard.connection_id
+    return (
+        select(Dashboard, _connections.c.name, chart_count, User.name, _shared_with(user.id))
+        .join(_connections, _connections.c.id == Dashboard.connection_id)
+        .outerjoin(User, User.id == Dashboard.owner_id)
+        .where(_visible_to(user))
     )
 
 
-def _out(dashboard: Dashboard, connection_name: str, chart_count: int) -> DashboardOut:
+def _out(
+    dashboard: Dashboard,
+    connection_name: str,
+    chart_count: int,
+    owner_name: str | None,
+    shared_with_you: bool,
+) -> DashboardOut:
     return DashboardOut(
         id=dashboard.id,
         name=dashboard.name,
         connection_id=dashboard.connection_id,
         connection_name=connection_name,
         chart_count=chart_count,
+        owner_id=dashboard.owner_id,
+        owner_name=owner_name,
+        shared_with_everyone=dashboard.shared_with_everyone,
+        shared_with_you=shared_with_you and dashboard.owner_id is not None,
         created_at=dashboard.created_at,
         updated_at=dashboard.updated_at,
     )
 
 
-async def _summary(session: AsyncSession, dashboard_id: int) -> DashboardOut:
-    row = (await session.execute(_summaries().where(Dashboard.id == dashboard_id))).one_or_none()
+async def _summary(session: AsyncSession, dashboard_id: int, user: User) -> DashboardOut:
+    query = _summaries(user).where(Dashboard.id == dashboard_id)
+    row = (await session.execute(query)).tuples().one_or_none()
     if row is None:
-        await _get(session, dashboard_id)  # raises the usual 404
+        await _get_visible(session, dashboard_id, user)  # raises the usual 404
     assert row is not None
     return _out(*row)
 
 
-async def list_all(session: AsyncSession) -> DashboardList:
+async def list_all(session: AsyncSession, user: User) -> DashboardList:
+    """Only the dashboards the user can see (F013)."""
     rows = await session.execute(
-        _summaries().order_by(Dashboard.created_at.desc(), Dashboard.id.desc())
+        _summaries(user).order_by(Dashboard.created_at.desc(), Dashboard.id.desc())
     )
-    return DashboardList(dashboards=[_out(*row) for row in rows])
+    return DashboardList(dashboards=[_out(*row) for row in rows.tuples()])
 
 
-async def detail(session: AsyncSession, dashboard_id: int) -> DashboardDetail:
-    summary = await _summary(session, dashboard_id)
+async def detail(session: AsyncSession, dashboard_id: int, user: User) -> DashboardDetail:
+    summary = await _summary(session, dashboard_id, user)
     found = await session.scalars(
         select(DashboardChart)
         .where(DashboardChart.dashboard_id == dashboard_id)
@@ -135,17 +191,18 @@ async def _commit_name(session: AsyncSession, name: str) -> None:
         raise _name_taken(name) from None
 
 
-async def create(session: AsyncSession, data: DashboardCreate) -> DashboardOut:
+async def create(session: AsyncSession, data: DashboardCreate, owner: User) -> DashboardOut:
+    """New dashboards are shared with nobody."""
     await get_connection(session, data.connection_id)
     if await session.scalar(select(Dashboard.id).where(Dashboard.name == data.name)):
         raise _name_taken(data.name)
-    dashboard = Dashboard(name=data.name, connection_id=data.connection_id)
+    dashboard = Dashboard(name=data.name, connection_id=data.connection_id, owner_id=owner.id)
     session.add(dashboard)
     await _commit_name(session, data.name)
-    return await _summary(session, dashboard.id)
+    return await _summary(session, dashboard.id, owner)
 
 
-async def rename(session: AsyncSession, dashboard_id: int, name: str) -> DashboardOut:
+async def rename(session: AsyncSession, dashboard_id: int, name: str, user: User) -> DashboardOut:
     dashboard = await _get(session, dashboard_id)
     if dashboard.name != name:
         taken = await session.scalar(
@@ -155,7 +212,7 @@ async def rename(session: AsyncSession, dashboard_id: int, name: str) -> Dashboa
             raise _name_taken(name)
         dashboard.name = name
         await _commit_name(session, name)
-    return await _summary(session, dashboard_id)
+    return await _summary(session, dashboard_id, user)
 
 
 async def delete(session: AsyncSession, dashboard_id: int) -> None:
@@ -298,13 +355,18 @@ async def remove_chart(session: AsyncSession, dashboard_id: int, chart_id: int) 
 
 
 async def run_chart(
-    session: AsyncSession, dashboard_id: int, chart_id: int, requested: ChartRunRequest
+    session: AsyncSession,
+    dashboard_id: int,
+    chart_id: int,
+    requested: ChartRunRequest,
+    user: User,
 ) -> ChartRun:
     """Each tile runs on its own, so one failure never hides the others.
 
     With a date range and a date column, the range is added to the SQL before the guard sees it.
+    Only a dashboard the user can see runs (F013).
     """
-    dashboard = await _get(session, dashboard_id)
+    dashboard = await _get_visible(session, dashboard_id, user)
     chart = await _get_chart(session, dashboard_id, chart_id)
     sql, spec, date_column = chart.sql, chart.chart_spec, chart.date_column
     connection = await get_connection(session, dashboard.connection_id)
@@ -381,7 +443,7 @@ async def _check_type(details: ConnectionDetails, chart: DashboardChart, new_typ
 
 
 async def save_layout(
-    session: AsyncSession, dashboard_id: int, data: LayoutUpdate
+    session: AsyncSession, dashboard_id: int, data: LayoutUpdate, user: User
 ) -> DashboardDetail:
     """Replaces every position, title and type in one transaction, after checking all of them."""
     dashboard = await _get(session, dashboard_id)
@@ -436,7 +498,49 @@ async def save_layout(
         chart.chart_spec = spec
     dashboard.updated_at = func.now()
     await session.commit()
-    return await detail(session, dashboard_id)
+    return await detail(session, dashboard_id, user)
+
+
+async def shares(session: AsyncSession, dashboard_id: int) -> Shares:
+    """Who the dashboard is shared with. The caller checked that the user may change it."""
+    dashboard = await _get(session, dashboard_id)
+    users = await session.execute(
+        select(User.id, User.name, User.email)
+        .join(DashboardShare, DashboardShare.user_id == User.id)
+        .where(DashboardShare.dashboard_id == dashboard_id)
+        .order_by(User.name, User.id)
+    )
+    return Shares(
+        everyone=dashboard.shared_with_everyone,
+        users=[SharedUser(id=row.id, name=row.name, email=row.email) for row in users],
+    )
+
+
+async def set_shares(session: AsyncSession, dashboard_id: int, data: SharesUpdate) -> Shares:
+    """Replaces the shares. The owner and admins see the dashboard anyway, so they are left out."""
+    dashboard = await _get(session, dashboard_id, lock=True)
+    wanted = set(data.user_ids)
+    found = await session.execute(select(User.id, User.role).where(User.id.in_(wanted)))
+    roles = dict(found.tuples().all())
+    if unknown := sorted(wanted - roles.keys()):
+        raise ApiError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "unknown_users",
+            "Some of the chosen users no longer exist. Reload and choose again.",
+            extra={"user_ids": unknown},
+        )
+    keep = {
+        user_id
+        for user_id, role in roles.items()
+        if role != "admin" and user_id != dashboard.owner_id
+    }
+    dashboard.shared_with_everyone = data.everyone
+    await session.execute(
+        delete_rows(DashboardShare).where(DashboardShare.dashboard_id == dashboard_id)
+    )
+    session.add_all(DashboardShare(dashboard_id=dashboard_id, user_id=u) for u in sorted(keep))
+    await session.commit()
+    return await shares(session, dashboard_id)
 
 
 async def using_connection(session: AsyncSession, connection_id: int) -> list[ConnectionUser]:
@@ -447,3 +551,37 @@ async def using_connection(session: AsyncSession, connection_id: int) -> list[Co
         .order_by(Dashboard.name)
     )
     return [ConnectionUser(id=row.id, name=row.name) for row in rows]
+
+
+async def give_ownerless_to(session: AsyncSession, user_id: int) -> int:
+    """Dashboards saved before M3 go to the first admin. The caller commits."""
+    result = await session.execute(
+        update(Dashboard).where(Dashboard.owner_id.is_(None)).values(owner_id=user_id)
+    )
+    return int(result.rowcount)  # type: ignore[attr-defined]
+
+
+async def owned_by(session: AsyncSession, user_id: int) -> list[Holding]:
+    """Registered with `accounts` in `main.create_app()`, like the two functions below."""
+    rows = await session.execute(
+        select(Dashboard.id, Dashboard.name)
+        .where(Dashboard.owner_id == user_id)
+        .order_by(Dashboard.name)
+    )
+    return [Holding(id=row.id, name=row.name) for row in rows]
+
+
+async def count_by_owner(session: AsyncSession) -> dict[int, int]:
+    rows = await session.execute(
+        select(Dashboard.owner_id, func.count())
+        .where(Dashboard.owner_id.is_not(None))
+        .group_by(Dashboard.owner_id)
+    )
+    return {owner: count for owner, count in rows.tuples() if owner is not None}
+
+
+async def hand_over(session: AsyncSession, from_id: int, to_id: int) -> None:
+    """Shares, layout and charts stay as they are; only the owner changes. No commit."""
+    await session.execute(
+        update(Dashboard).where(Dashboard.owner_id == from_id).values(owner_id=to_id)
+    )

@@ -1,0 +1,29 @@
+$ bin/dev create-admin   # password too short
+Ana.Admin@Example.com
+Email: Name: Ana Admin
+Password (12 to 128 characters): 
+Password again: 
+Not created. password: String should have at least 12 characters
+
+$ bin/dev create-admin
+Ana.Admin@Example.com
+Email: Name: Ana Admin
+Password (12 to 128 characters): 
+Password again: 
+Created admin ana.admin@example.com. Dashboards saved before sign-in given to them: 1.
+
+$ bin/dev create-admin   # run again
+other@example.com
+Not created: an admin already exists. Admins add other users in the app.
+
+$ bin/dev psql   # dashboards with their owner, and the users
+ id |      name      |         owner         
+----+----------------+-----------------------
+  1 | Pre-M3 revenue | ana.admin@example.com
+(1 row)
+
+ id |         email         |   name    | role  
+----+-----------------------+-----------+-------
+  1 | ana.admin@example.com | Ana Admin | admin
+(1 row)
+

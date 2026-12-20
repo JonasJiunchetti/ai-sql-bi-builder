@@ -1,0 +1,45 @@
+users: Ana Admin=admin, Vera Viewer=viewer, Victor Viewer=viewer, Beto Builder=viewer, Bia Builder=builder
+after migration 0006, shared_with_everyone: Pre-M3 revenue=false, Bruno sales by week=false, Bruno stock=false, Beto margins=false, Bia orders=false
+Vera sees (new dashboards are shared with nobody): (nothing)
+
+## Bia shares "Bia orders" with Vera only, from the Share dialog
+offered: Beto Builder, Vera Viewer, Victor Viewer
+shares stored: Vera Viewer
+
+## Vera sees it; Victor does not, and its URL is 404 for him
+Vera lists: Bia orders [Shared with you] (by Bia Builder)
+Vera GET detail -> 200
+Vera runs a tile with a date range -> 200 error: null
+Victor lists: (nothing)
+Victor GET detail -> 404 {"detail":{"code":"dashboard_not_found","message":"This dashboard does not exist."}}
+Victor runs a tile -> 404
+Victor GET a dashboard that does not exist -> 404 {"detail":{"code":"dashboard_not_found","message":"This dashboard does not exist."}}
+
+## A viewer with a shared dashboard cannot change it or share it
+Vera PUT layout -> 403 {"detail":{"code":"forbidden","message":"Your role (viewer) cannot create or change dashboards. Ask an admin if you need to."}}
+Vera PUT shares -> 403 {"detail":{"code":"forbidden","message":"Your role (viewer) cannot create or change dashboards. Ask an admin if you need to."}}
+Vera GET shares -> 403
+Vera has a Share button: 0
+unchanged: f Vera Viewer
+
+## Ana shares "Pre-M3 revenue" with everyone in the company
+vera lists: Bia orders [Shared with you] (by Bia Builder); Pre-M3 revenue [Everyone] (by Ana Admin) | detail -> 200
+victor lists: Pre-M3 revenue [Everyone] (by Ana Admin) | detail -> 200
+beto lists: Pre-M3 revenue [Everyone] (by Ana Admin) | detail -> 200
+bia lists: Bia orders (by Bia Builder); Pre-M3 revenue [Everyone] (by Ana Admin) | detail -> 200
+
+## An admin lists every dashboard
+Ana lists: Bia orders (by Bia Builder); Beto margins (by Ana Admin); Bruno stock (by Ana Admin); Bruno sales by week (by Ana Admin); Pre-M3 revenue [Everyone] (by Ana Admin)
+in the database: 5 dashboards
+
+## Bia removes the share; Vera refreshes
+shares stored: (none)
+Vera list has "Bia orders": 0
+Vera GET detail -> 404
+Vera opening its URL: "This dashboard does not exist."
+
+## A dashboard handed over (F011) keeps its shares
+Hugo (builder) shares "Hugo pipeline" with Victor -> 200; shares: Victor Viewer
+Ana deletes Hugo, Ana receives -> 204
+after: owner Ana Admin | shares: Victor Viewer
+Victor GET detail -> 200 | Victor lists: Hugo pipeline 1797789384689 [Shared with you] (by Ana Admin); Pre-M3 revenue [Everyone] (by Ana Admin)

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App.tsx';
 import type { QueryResult } from '../query/api.ts';
 import type { QuestionAnswer } from './api.ts';
+import { meResponse } from '../../test/me.ts';
 
 // jsdom cannot draw on a canvas, so the chart library is stubbed: the tests read the options.
 const chart = vi.hoisted(() => ({
@@ -44,6 +45,8 @@ const answer = (changes: Partial<QuestionAnswer> = {}): QuestionAnswer => ({
 function mockApi(reply: QuestionAnswer, rerun: QueryResult = byType) {
   const calls: string[] = [];
   vi.stubGlobal('fetch', (url: string) => {
+    const signedIn = meResponse(url);
+    if (signedIn) return Promise.resolve(signedIn);
     calls.push(url);
     if (url === '/api/questions') return Promise.resolve(Response.json(reply));
     if (url === '/api/connections/7/query') return Promise.resolve(Response.json(rerun));

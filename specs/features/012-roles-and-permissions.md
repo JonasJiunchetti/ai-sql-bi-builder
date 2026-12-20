@@ -1,7 +1,7 @@
 # F012: Roles and Permissions
 
 ## Status
-proposed
+done. Evidence: [F012](../evidence/F012/README.md)
 
 ## Source
 Milestone M3 in [`../product.md`](../product.md) ("their role decides what they can do") and its Decisions: viewers, builders, admins.

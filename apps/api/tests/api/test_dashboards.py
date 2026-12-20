@@ -5,12 +5,13 @@ from typing import Any
 
 import psycopg
 import pytest
-from httpx import ASGITransport, AsyncClient, Response
+from httpx import AsyncClient, Response
 
 from bibuilder.core.config import get_settings
 from bibuilder.main import create_app
 from bibuilder.modules.charts import SPEC_DOES_NOT_FIT
 from bibuilder.modules.llm import get_chain
+from tests.auth import add_connection, add_user, signed_in_client
 
 pytestmark = pytest.mark.usefixtures("no_connections", "encryption_key")
 
@@ -23,11 +24,8 @@ BY_NAME = (
 )
 
 
-async def _connect(client: AsyncClient, details: Details, name: str = "Sales") -> int:
-    response = await client.post("/api/connections", json={"name": name, **details})
-    assert response.status_code == 201, response.text
-    created: int = response.json()["id"]
-    return created
+async def _connect(details: Details, name: str = "Sales") -> int:
+    return await add_connection({"name": name, **details})
 
 
 async def _dashboard(client: AsyncClient, connection_id: int, name: str = "Weekly sales") -> int:
@@ -69,7 +67,7 @@ def superuser(target_database: Details) -> Iterator[psycopg.Connection[Any]]:
 
 
 async def test_save_list_and_open(client: AsyncClient, target_database: Details) -> None:
-    connection_id = await _connect(client, target_database)
+    connection_id = await _connect(target_database)
     dashboard_id = await _dashboard(client, connection_id)
 
     saved = await _save(client, dashboard_id)
@@ -92,7 +90,7 @@ async def test_save_list_and_open(client: AsyncClient, target_database: Details)
 
 
 async def test_list_is_newest_first(client: AsyncClient, target_database: Details) -> None:
-    connection_id = await _connect(client, target_database)
+    connection_id = await _connect(target_database)
     for name in ("First", "Second"):
         await _dashboard(client, connection_id, name)
     listed = (await client.get("/api/dashboards")).json()["dashboards"]
@@ -100,7 +98,7 @@ async def test_list_is_newest_first(client: AsyncClient, target_database: Detail
 
 
 async def test_a_table_tile_stays_a_table(client: AsyncClient, target_database: Details) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save(client, dashboard_id, "select name from customers", None)).json()
 
     run = await _run(client, dashboard_id, chart["id"])
@@ -114,7 +112,7 @@ async def test_a_table_tile_stays_a_table(client: AsyncClient, target_database: 
 async def test_a_rerun_shows_current_data_and_a_broken_tile_does_not_stop_others(
     client: AsyncClient, target_database: Details, superuser: psycopg.Connection[Any]
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     by_region = (
         await _save(client, dashboard_id, "select region, amount from sales_now order by 1", None)
     ).json()
@@ -140,7 +138,7 @@ async def test_a_rerun_shows_current_data_and_a_broken_tile_does_not_stop_others
 async def test_a_spec_that_no_longer_fits_leaves_the_table_with_a_note(
     client: AsyncClient, target_database: Details
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save(client, dashboard_id, "select name from customers")).json()
 
     run = await _run(client, dashboard_id, chart["id"])
@@ -152,7 +150,7 @@ async def test_a_spec_that_no_longer_fits_leaves_the_table_with_a_note(
 async def test_the_guard_rejects_saved_sql_and_nothing_runs(
     client: AsyncClient, target_database: Details
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save(client, dashboard_id, "delete from customers", None)).json()
 
     run = await _run(client, dashboard_id, chart["id"])
@@ -168,7 +166,7 @@ async def no_ai(no_connections: None) -> AsyncIterator[AsyncClient]:
 
     app = create_app()
     app.dependency_overrides[get_chain] = refuse
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with signed_in_client(app, await add_user("builder")) as client:
         yield client
 
 
@@ -176,7 +174,7 @@ async def test_reruns_work_on_any_connection_on_the_free_tier_without_ai(
     no_ai: AsyncClient, target_database: Details, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(get_settings(), "llm_tier", "free")
-    dashboard_id = await _dashboard(no_ai, await _connect(no_ai, target_database))
+    dashboard_id = await _dashboard(no_ai, await _connect(target_database))
     chart = (await _save(no_ai, dashboard_id)).json()
 
     run = await _run(no_ai, dashboard_id, chart["id"])
@@ -185,7 +183,7 @@ async def test_reruns_work_on_any_connection_on_the_free_tier_without_ai(
 
 
 async def test_duplicate_name_is_refused(client: AsyncClient, target_database: Details) -> None:
-    connection_id = await _connect(client, target_database)
+    connection_id = await _connect(target_database)
     await _dashboard(client, connection_id)
     response = await client.post(
         "/api/dashboards", json={"name": "Weekly sales", "connection_id": connection_id}
@@ -198,7 +196,7 @@ async def test_duplicate_name_is_refused(client: AsyncClient, target_database: D
 async def test_a_full_dashboard_refuses_another_chart(
     client: AsyncClient, target_database: Details
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     for _ in range(24):
         assert (await _save(client, dashboard_id)).status_code == 201
     response = await _save(client, dashboard_id)
@@ -218,13 +216,13 @@ async def test_a_full_dashboard_refuses_another_chart(
 async def test_chart_limits(
     client: AsyncClient, target_database: Details, body: dict[str, Any]
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     response = await client.post(f"/api/dashboards/{dashboard_id}/charts", json=body)
     assert response.status_code == 422
 
 
 async def test_rename_and_delete(client: AsyncClient, target_database: Details) -> None:
-    connection_id = await _connect(client, target_database)
+    connection_id = await _connect(target_database)
     dashboard_id = await _dashboard(client, connection_id)
     await _dashboard(client, connection_id, "Taken")
 
@@ -240,7 +238,7 @@ async def test_rename_and_delete(client: AsyncClient, target_database: Details) 
 
 
 async def test_remove_one_chart(client: AsyncClient, target_database: Details) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     first = (await _save(client, dashboard_id)).json()
     second = (await _save(client, dashboard_id)).json()
 
@@ -251,8 +249,8 @@ async def test_remove_one_chart(client: AsyncClient, target_database: Details) -
 
 
 async def test_unknown_ids_are_404(client: AsyncClient, target_database: Details) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
-    other_id = await _dashboard(client, await _connect(client, target_database, "Other"), "Other")
+    dashboard_id = await _dashboard(client, await _connect(target_database))
+    other_id = await _dashboard(client, await _connect(target_database, "Other"), "Other")
     chart = (await _save(client, other_id)).json()
 
     for response, code in [
@@ -278,7 +276,7 @@ async def test_unknown_ids_are_404(client: AsyncClient, target_database: Details
 async def test_a_used_connection_is_kept_unless_forced(
     client: AsyncClient, target_database: Details
 ) -> None:
-    connection_id = await _connect(client, target_database)
+    connection_id = await _connect(target_database)
     first = await _dashboard(client, connection_id, "Weekly sales")
     second = await _dashboard(client, connection_id, "Board")
     await _save(client, first)
@@ -303,7 +301,7 @@ async def test_a_used_connection_is_kept_unless_forced(
 async def test_an_unused_connection_deletes_without_force(
     client: AsyncClient, target_database: Details
 ) -> None:
-    connection_id = await _connect(client, target_database)
+    connection_id = await _connect(target_database)
     assert (await client.delete(f"/api/connections/{connection_id}")).status_code == 204
 
 
@@ -315,7 +313,7 @@ async def _layout(client: AsyncClient, dashboard_id: int, tiles: list[Details]) 
 
 
 async def _two_charts(client: AsyncClient, details: Details) -> tuple[int, int, int]:
-    dashboard_id = await _dashboard(client, await _connect(client, details))
+    dashboard_id = await _dashboard(client, await _connect(details))
     first = (await _save(client, dashboard_id)).json()["id"]
     second = (await _save(client, dashboard_id, spec=None)).json()["id"]
     return dashboard_id, first, second
@@ -393,7 +391,7 @@ async def test_a_type_that_does_not_fit_is_refused_and_nothing_changes(
 async def test_a_type_is_refused_when_its_query_cannot_run(
     client: AsyncClient, target_database: Details
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save(client, dashboard_id, sql="select * from no_such_table")).json()
     response = await _layout(
         client,
@@ -503,7 +501,7 @@ async def _hand_written(client: AsyncClient, connection_id: int, sql: str) -> li
 async def test_a_filtered_run_matches_the_same_sql_written_by_hand(
     client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
 ) -> None:
-    connection_id = await _connect(client, target_database)
+    connection_id = await _connect(target_database)
     dashboard_id = await _dashboard(client, connection_id)
     saved = await _save_dated(client, dashboard_id, BY_KIND)
     assert saved.status_code == 201, saved.text
@@ -534,7 +532,7 @@ async def test_a_filtered_run_matches_the_same_sql_written_by_hand(
 async def test_a_kpi_shows_the_total_of_the_range_only(
     client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save_dated(client, dashboard_id, TOTAL)).json()
 
     everything = await _run_range(client, dashboard_id, chart["id"], None)
@@ -553,7 +551,7 @@ async def test_a_kpi_shows_the_total_of_the_range_only(
 async def test_open_ended_ranges_and_a_single_day(
     client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save_dated(client, dashboard_id, TOTAL)).json()
 
     async def total(body: Details) -> str:
@@ -571,7 +569,7 @@ async def test_open_ended_ranges_and_a_single_day(
 async def test_a_date_column_works_on_a_date_type_and_with_an_alias(
     client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     column = {**EVENT_COLUMN, "column": "day"}
     chart = (
         await _save_dated(client, dashboard_id, "select sum(e.amount) from events e", column)
@@ -591,7 +589,7 @@ async def test_a_date_column_works_on_a_date_type_and_with_an_alias(
 async def test_sql_that_cannot_take_the_condition_runs_unfiltered_with_the_note(
     client: AsyncClient, target_database: Details, events: psycopg.Connection[Any], sql: str
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save_dated(client, dashboard_id, sql)).json()
     plain = (await _run_range(client, dashboard_id, chart["id"], None)).json()
     run = (await _run_range(client, dashboard_id, chart["id"], {"from": "2026-03-01"})).json()
@@ -604,7 +602,7 @@ async def test_sql_that_cannot_take_the_condition_runs_unfiltered_with_the_note(
 async def test_a_chart_without_a_date_column_runs_unfiltered_with_the_note(
     client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save_dated(client, dashboard_id, TOTAL, None)).json()
     assert chart["date_column"] is None
     run = (await _run_range(client, dashboard_id, chart["id"], {"from": "2026-03-01"})).json()
@@ -633,7 +631,7 @@ async def test_a_bad_range_is_refused_and_nothing_runs(
     events: psycopg.Connection[Any],
     body: Details,
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save_dated(client, dashboard_id, TOTAL)).json()
     response = await _run_range(client, dashboard_id, chart["id"], body)
     assert response.status_code == 422, response.text
@@ -656,7 +654,7 @@ async def test_a_wrong_date_column_is_refused_on_save_and_on_patch(
     column: Details,
     why: str,
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     refused = await _save_dated(client, dashboard_id, TOTAL, column)
     assert refused.status_code == 422, refused.text
     assert refused.json()["detail"]["code"] == "invalid_date_column"
@@ -676,7 +674,7 @@ async def test_a_wrong_date_column_is_refused_on_save_and_on_patch(
 async def test_the_date_column_can_be_changed_and_removed(
     client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save_dated(client, dashboard_id, TOTAL, None)).json()
     url = f"/api/dashboards/{dashboard_id}/charts/{chart['id']}"
 
@@ -704,7 +702,7 @@ async def test_the_date_column_can_be_changed_and_removed(
 async def test_the_layout_endpoint_keeps_the_date_column(
     client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
 ) -> None:
-    dashboard_id = await _dashboard(client, await _connect(client, target_database))
+    dashboard_id = await _dashboard(client, await _connect(target_database))
     chart = (await _save_dated(client, dashboard_id, TOTAL)).json()
     response = await _layout(
         client,
@@ -724,7 +722,7 @@ async def _candidates(client: AsyncClient, connection_id: int, sql: str) -> Resp
 async def test_the_candidate_columns_come_from_the_tables_the_sql_reads(
     client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
 ) -> None:
-    connection_id = await _connect(client, target_database)
+    connection_id = await _connect(target_database)
 
     def labels(response: Response) -> list[str]:
         assert response.status_code == 200, response.text
@@ -757,7 +755,7 @@ async def test_the_candidate_columns_come_from_the_tables_the_sql_reads(
 async def test_a_schema_other_than_public_is_named_in_the_label(
     client: AsyncClient, target_database: Details, events: psycopg.Connection[Any]
 ) -> None:
-    connection_id = await _connect(client, target_database)
+    connection_id = await _connect(target_database)
     events.execute("CREATE SCHEMA IF NOT EXISTS archive")
     events.execute("CREATE TABLE archive.events (happened_at date)")
     events.execute(f"GRANT USAGE ON SCHEMA archive TO {target_database['username']}")
@@ -782,7 +780,7 @@ async def test_a_schema_other_than_public_is_named_in_the_label(
 async def test_the_candidates_endpoint_takes_only_sql_the_guard_accepts(
     client: AsyncClient, target_database: Details
 ) -> None:
-    connection_id = await _connect(client, target_database)
+    connection_id = await _connect(target_database)
     refused = await _candidates(client, connection_id, "delete from orders")
     assert refused.status_code == 422
     assert refused.json()["detail"]["code"] == "sql_rejected"

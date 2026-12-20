@@ -2,7 +2,8 @@
 
 import os
 import secrets
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import Any
 
 import psycopg
@@ -17,6 +18,8 @@ from sqlalchemy import text
 
 from bibuilder.core.config import get_settings
 from bibuilder.core.db import get_engine, get_sessionmaker
+from bibuilder.modules.accounts import Role, User
+from tests.auth import add_user, signed_in_client
 
 API_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -54,13 +57,44 @@ def test_database() -> Iterator[str]:
 
 
 @pytest.fixture
-async def client() -> AsyncIterator[AsyncClient]:
+async def admin() -> User:
+    return await add_user("admin")
+
+
+@pytest.fixture
+async def client(admin: User) -> AsyncIterator[AsyncClient]:
+    """Signed in as an admin, who may call every route."""
     from bibuilder.main import create_app
 
-    app = create_app()
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+    async with signed_in_client(create_app(), admin) as ac:
         yield ac
     await get_engine().dispose()
+
+
+@pytest.fixture
+async def anon_client() -> AsyncIterator[AsyncClient]:
+    """No session cookie."""
+    from bibuilder.main import create_app
+
+    async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://test") as ac:
+        yield ac
+    await get_engine().dispose()
+
+
+ClientAs = Callable[[Role], AbstractAsyncContextManager[AsyncClient]]
+
+
+@pytest.fixture
+def client_as() -> ClientAs:
+    """`async with client_as("viewer") as viewer:` signs in a new user with that role."""
+    from bibuilder.main import create_app
+
+    @asynccontextmanager
+    async def make(role: Role) -> AsyncIterator[AsyncClient]:
+        async with signed_in_client(create_app(), await add_user(role)) as ac:
+            yield ac
+
+    return make
 
 
 TARGET_ROLES = ("bibuilder_test_reader", "bibuilder_test_no_access")
