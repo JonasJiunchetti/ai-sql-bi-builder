@@ -1,0 +1,24 @@
+Saved layout at start: 
+  Revenue by product type: x=0 y=0 w=6 h=4 type=bar 
+  Stock by carrier: x=6 y=0 w=6 h=4 type=bar 
+  Total revenue: x=0 y=4 w=6 h=4 type=kpi
+View mode: dragged "Total revenue" 300 px up by its header. Box before 102,525 542x356, after 102,525 542x356
+While resizing the tile: /api requests: 0
+Saved layout after Done: 
+  Total revenue: x=0 y=0 w=12 h=4 type=kpi 
+  Revenue by product type: x=0 y=4 w=6 h=4 type=bar 
+  Stock by carrier: x=6 y=4 w=6 h=4 type=bar
+Saved layout after Cancel: 
+  Total revenue: x=0 y=0 w=12 h=4 type=kpi 
+  Revenue by product type: x=0 y=4 w=6 h=4 type=bar 
+  Stock by carrier: x=6 y=4 w=6 h=4 type=bar
+One-row result, type options: Bar:disabled, Line:disabled, Area:disabled, Pie:disabled, Scatter:disabled, KPI:enabled
+Overlap (second tile placed on the first) -> 422 {"detail":{"code":"invalid_layout","message":"Charts 53 and 51 overlap."}}
+A chart missing -> 422 {"detail":{"code":"invalid_layout","message":"Chart 53 is missing from the layout."}}
+Unknown chart id -> 422 {"detail":{"code":"invalid_layout","message":"Chart 99999 is not on this dashboard."}}
+x + w > 12 -> 422 {"detail":{"code":"invalid_layout","message":"Chart 53 goes past the right edge of the 12-column grid."}}
+Saved layout after the refused requests: 
+  Total revenue: x=0 y=0 w=12 h=4 type=kpi 
+  Revenue by product type: x=0 y=4 w=6 h=4 type=line 
+  Stock by carrier: x=6 y=4 w=6 h=4 type=bar
+Narrow window (600 px): "Edit layout" buttons visible: 0; tile order: Total revenue@217, Revenue by product type@585, Stock by carrier@953

@@ -39,22 +39,30 @@ We'll know we're right when **a contact uses a saved dashboard in their weekly o
 | # | Milestone | Outcome | Status | Plan |
 |---|---|---|---|---|
 | M1 | Ask and see | A user connects a read-only Postgres database, asks a question in plain language, and sees the SQL, a result table and a chart | complete | F001, F002, F003, F004, F005 |
-| M2 | Save and reuse | A user saves charts into a dashboard template that reruns on current data whenever it's opened | in-progress | F006, F007, F008 |
-| M3 | Learn from approval | Users approve or reject generated charts and dashboards, and later output follows the company's preferences | pending | — |
-| M4 | Share with decision-makers | Executives open saved dashboards with their own login and viewer access, without building anything | pending | — |
+| M2 | Save and reuse | A user saves charts into a dashboard template that reruns on current data whenever it's opened | complete | F006, F007, F008 |
+| M3 | Accounts and access | Executives and employees sign in with their own account, and their role decides what they can do: viewers open the dashboards shared with them, builders also ask questions and create and share dashboards, admins also manage connections and users. Executives open dashboards without building anything | pending | F010, F011, F012, F013 |
+| M4 | Learn from approval | Users approve or reject generated charts and dashboards, and later output follows the company's preferences | pending | — |
 
 ## Open Questions
 - [ ] Which sample datasets best mirror the contacts' business (sales, production)? Pick them before the first demo.
 - [ ] Are other databases (SQL Server, MySQL) needed? Postgres comes first. Decide per client.
 - [ ] Can a client's schema and sample rows be sent to an external AI provider? Depends on the client. Ask before connecting real data.
-- [ ] What does "follows the company's preferences" mean in M3 (chart types, colors, metric definitions, wording)? Validate with contacts before planning M3.
-- [ ] Do contacts need a company glossary (e.g. what "active customer" means) for answers to be right? Could become its own milestone.
+- [ ] What does "follows the company's preferences" mean in M4 (chart types, colors, metric definitions, wording)? Validate with contacts before planning M4.
+
+## Decisions
+- **M3 accounts plan** (owner, 2026-12-20):
+  - Three roles. **Viewer**: opens the dashboards shared with them and changes their date range, nothing else. **Builder**: everything a viewer does, plus asking questions, running SQL, and creating, editing and sharing dashboards. **Admin**: everything a builder does, plus managing connections and users.
+  - A dashboard can be shared with specific people, not only with the whole company.
+  - Single tenant: one company per installation.
+  - Accounts are the app's own (sign-in with the app's own credentials), not Google or Microsoft sign-in, for now.
+  - No tracking of inactive users. An admin can delete a user for good (hard delete), not only disable them.
+  - When an admin deletes a builder for good, the dashboards that builder made are handed over to another builder, not deleted.
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | Generated SQL is wrong but looks plausible, and a decision is made on bad numbers | Medium | High | Always show the SQL and the result table next to the chart, and let users check before saving |
-| No real demand: contacts like the demo but don't adopt it | Medium | High | Interview contacts and demo M1 + M2 before building M3/M4, and measure against the success metric |
+| No real demand: contacts like the demo but don't adopt it | Medium | High | Interview contacts and demo M1 + M2 while M3 is built (owner decision 2026-12-20: building does not wait for the interviews), and measure against the success metric |
 | Clients won't share their schema with an external AI provider | Medium | High | Ask early (open question), and demo on sample data until it's settled |
 | Sample data doesn't convince contacts it fits their business | Medium | Medium | Pick datasets close to their domain, and offer a pilot on their own read-only data |
 | Scope drifts into competing with Power BI or Looker on every feature | Medium | Medium | Keep to templates, reuse and the feedback loop; hold the out-of-scope list |

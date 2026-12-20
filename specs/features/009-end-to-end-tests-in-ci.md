@@ -1,7 +1,7 @@
 # F009: End-to-End Tests in CI
 
 ## Status
-proposed
+done. Merged in #6; CI runs it on every pull request and push to `main`
 
 ## Source
 - Small feature: "CI that runs lint, typecheck, unit tests and Playwright end-to-end tests for three user journeys, against a fake AI provider." Foundations change of 2026-12-19 ([foundations](../../docs/foundations.md) §0 rows 19 and 35 to 37, §4, §6.3, §10, Part B "LLM provider" fake-provider row and "Sample database" fixture row).

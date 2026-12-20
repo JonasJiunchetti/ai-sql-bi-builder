@@ -85,6 +85,22 @@ The data rule above, "the app database stores connections only", becomes "connec
 - **Layout data.** Positions sit on a 12-column grid as integers `x, y, w, h`. The api validates them (bounds, no overlap, every chart exactly once). Settings specific to react-grid-layout are never stored (foundations Part B, "Dashboard grid").
 - **Date range.** `from` and `to` are whole dates, both included. The added condition is `col >= from AND col < to + 1 day`. Where it cannot be placed safely, the tile runs unfiltered with a note. The rules are in [F008](../specs/features/008-filter-a-dashboard-by-date.md).
 
+## Accounts and access (Proposed (M3))
+
+The data rule becomes "connections, dashboards, users, sessions and shares". The M1 security note "M1 has no login" ends with F010; the app still stays on `127.0.0.1` until a deploy target is chosen.
+
+| Module (api) | Responsibility | Uses |
+|---|---|---|
+| `accounts` | Users, password hashing, sessions, `current_user` and `require_role` dependencies, the auth and users routers | none |
+| `dashboards` (extended) | Owners, shares, "visible to user" queries; receives a leaving user's dashboards | `accounts`, `connections`, `sqlguard`, `charts` |
+| `connections`, `questions` (extended) | Declare a minimum role per route | `accounts` |
+
+- **Signed in by default.** `create_app()` adds the session dependency to every router; only `GET /api/health` and `POST /api/auth/login` are open. A test lists every route with its minimum role and fails on any route that declares none.
+- **Invisible is not found.** A dashboard a user cannot see answers 404, like one that does not exist, so ids reveal nothing.
+- **User-leaving hook.** `dashboards` depends on `accounts`, so `accounts` cannot import it. As with the connection usage hook (M2), `accounts` exposes a register function for "user is leaving" handlers, and `create_app()` registers the `dashboards` one, which moves the dashboards to the receiver the admin chose. The whole delete is one transaction.
+- **Error codes added:** `not_signed_in` (401), `password_change_required`, `forbidden`, `bad_origin` (403), `account_locked` (429).
+- **Tests sign in.** API tests get a `client_as(role)` fixture; e2e journeys sign in through `/api/auth/login` with an admin that `bin/dev e2e` creates.
+
 ## To validate
 
 - `groq`, `google-genai` and `sqlglot` on Python 3.14: confirmed when they are added. A failure is a foundations change.

@@ -1,7 +1,7 @@
 ---
 status: approved             # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-12-19
+last_updated: 2026-12-20
 ---
 
 # Foundations: ai-sql-bi-builder
@@ -61,6 +61,9 @@ One line per locked decision. This is the first thing every command reads.
 | 35 | End-to-end tests | Playwright 1.66.x in a root `e2e/` npm project; `bin/dev e2e` runs it in its own compose project (`compose.e2e.yaml`) | C |
 | 36 | Fake LLM provider | `LLM_PROVIDER=fake`, allowed only when `APP_ENV` is `local`, `test` or `ci`; used by e2e and CI, never calls out | B |
 | 37 | CI sample data | Committed synthetic `infra/sampledb/fixtures/sampledb.fixture.csv`, loaded only when `sampledb.csv` is missing | B |
+| 38 | Password hashing (M3) | argon2-cffi 25.x, Argon2id; only `modules/accounts` imports it | B |
+| 39 | Sessions and roles (M3) | Own code: server-side sessions (token SHA-256 in the app db, §7.1 cookie), roles viewer/builder/admin checked in the api, signed in by default, Origin check on writes | B |
+| 40 | First admin | `bin/dev create-admin` creates the first admin; refuses when one exists | A |
 
 ---
 
@@ -212,6 +215,7 @@ Capabilities add services by following these rules. They record the service in t
 
 - Wrapper: `bin/dev` (bash). [LOCKED]
 - Interface: `bin/dev up | down | logs [svc] | sh <svc> | test [api|web] | lint [api|web] | fmt [api|web] | typecheck [api|web] | migrate [alembic args] | psql | uv <args> | npm <args>`. Each command runs inside the right container. [LOCKED]
+- `bin/dev create-admin` asks for email, name and password (no echo) and creates the first admin in the api container; it refuses when an admin exists. `bin/dev e2e` and `bin/dev ci-env` create a throwaway admin for their own stacks. [LOCKED]
 - The wrapper must not hide destructive behaviour: volume removal and db reset need an explicit `bin/dev reset-db` (with confirmation). `down` never removes volumes. [LOCKED]
 - The wrapper exports `HOST_UID`/`HOST_GID` from `id -u`/`id -g` for builds. [LOCKED]
 - `bin/dev e2e [playwright args]` starts a separate compose project (`ai-sql-bi-builder-e2e`: `compose.yaml` + `compose.override.yaml` + `compose.e2e.yaml`) with its own volumes, proxy on `127.0.0.1:${E2E_PORT:-8081}`, `APP_ENV=test` and `LLM_PROVIDER=fake`; runs Playwright in the `e2e` service; then removes that project's containers and volumes (they belong to the throwaway e2e project only, never the dev stack). It exits with Playwright's code. [LOCKED]
@@ -427,6 +431,43 @@ M2 source (`specs/product.md`): *"A user saves charts into a dashboard template 
 | Config / env vars | None. |
 | Constraints | (1) The rewritten SQL goes through the full guard again; the executor still accepts only the guarded-query type. (2) The dates come from the request as validated `date` values and enter the tree as typed literals built by sqlglot, never by string concatenation. (3) Each saved chart names its date column as `table.column`, checked against the connection schema when saved. (4) When the condition cannot be placed safely (the table is not read, appears more than once, or sits in a set operation the function does not handle), the chart runs unfiltered and shows a visible note that the date range does not apply to it; it never fails silently and never guesses. (5) Only `sqlguard` imports sqlglot. |
 
+M3 source (`specs/product.md`): *"Executives and employees sign in with their own account, and their role decides what they can do."* The owner decided on 2026-12-20 (product.md "Decisions"): three roles (viewer, builder, admin); dashboards shared with specific people as well as the whole company; single tenant; the app's own accounts, not Google or Microsoft sign-in; no inactive-user tracking; an admin can delete a user for good, and chooses the builder who receives that user's dashboards. Accounts, sessions, roles and shares live in the app database (core). Approval learning (M4) is not decided here.
+
+### Capability: Password hashing
+
+| Item | Value |
+|------|-------|
+| Needed by | M3 ("sign in with their own account"; owner decision: the app's own accounts) |
+| Library / service | **argon2-cffi** (`argon2.PasswordHasher`, Argon2id, the library's default RFC 9106 low-memory profile). |
+| Version | 25.x (25.1.0 latest on PyPI, checked 2026-12-20; states Python 3.14 support). Pinned exactly in `uv.lock`. |
+| Why this one | Argon2id is the current recommendation for password storage (OWASP). argon2-cffi is the reference Python binding, small, with binary wheels, and its `check_needs_rehash` lets the parameters be raised later without a migration. |
+| Alternatives considered | pwdlib 0.4.x (a thin wrapper over argon2-cffi and bcrypt, still 0.x); bcrypt (older, 72-byte input limit); passlib (unmaintained). |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None (binary wheels). |
+| Impacts: compose | None. |
+| Impacts: network | None. |
+| Impacts: repo tree | Used only inside `apps/api/src/bibuilder/modules/accounts/`. |
+| Config / env vars | None. |
+| Constraints | (1) Only `modules/accounts` imports argon2 (import-linter contract). (2) Passwords are never logged, returned or stored in any other form. (3) Hashing runs in a worker thread (`anyio.to_thread`), not on the event loop. (4) Minimum password length 12, maximum 128; no other composition rules. (5) A hash with outdated parameters is replaced at the next successful sign-in. |
+
+### Capability: Sign-in sessions and roles (own code, no library)
+
+| Item | Value |
+|------|-------|
+| Needed by | M3 (sign-in, roles, sharing; owner decisions above) |
+| Library / service | No new library. A `modules/accounts` package: `users` and `sessions` tables in the app database, a FastAPI dependency that reads the session cookie and returns the current user, and a role check used by every router. |
+| Version | Existing core stack (FastAPI, SQLAlchemy, Alembic). Session tokens from Python's `secrets`. |
+| Why this one | Server-side sessions can be revoked at once, which a hard delete, a role change and a password reset need. The cookie rules are already locked in §7.1 (`HttpOnly`, `SameSite=Lax`, host-only, `Secure` outside local), and the SPA is same-origin, so no token handling is needed in the browser. |
+| Alternatives considered | JWT in a cookie or header (cannot be revoked before it expires without a deny-list, which is a session table again). Starlette `SessionMiddleware` (signed client-side cookie, same revocation problem). fastapi-users (pulls in its own user model, routers and JWT strategy; more than three roles need). |
+| Status | [LOCKED] |
+| Impacts: Dockerfile | None. |
+| Impacts: compose | None. |
+| Impacts: network | New routes under `/api` only (`/api/auth/*`, `/api/users/*`, dashboard share routes). No new port. |
+| Impacts: repo tree | `apps/api/src/bibuilder/modules/accounts/` (models, password hashing, sessions, current-user and role dependencies, users router); `apps/web/src/features/auth/` (sign-in page, route guard, user menu) and `apps/web/src/features/users/` (admin page). Alembic migrations for `users`, `sessions`, dashboard owners and shares. |
+| Impacts: entry point | **Core change (approved 2026-12-20, §6.3):** a new `bin/dev create-admin` command (§6.3) that creates the first admin inside the api container, asking for the password without echo. It refuses if an admin already exists. `bin/dev e2e` and `bin/dev ci-env` create a throwaway admin for the tests in the same way. |
+| Config / env vars | `SESSION_IDLE_DAYS` (default 7: a session not used for this long ends), `SESSION_MAX_DAYS` (default 30: a session ends this long after sign-in, used or not). |
+| Constraints | (1) The cookie holds a random 256-bit token (`secrets.token_urlsafe(32)`); the database stores only its SHA-256, so a database leak gives no usable session. (2) Every `/api` route needs a signed-in user except `GET /api/health`, `POST /api/auth/login`; the default is "signed in", and a route opts out explicitly. (3) Roles are `viewer`, `builder`, `admin` and are checked in the api on every request; the web only hides what a role cannot do. (4) Requests that change data (`POST`, `PUT`, `PATCH`, `DELETE`) are refused when the `Origin` header is present and is not the app's own origin; with `SameSite=Lax` this is the CSRF protection. (5) Sign-in answers the same "wrong email or password" whether the email exists or not, and after 10 failed attempts an account waits 15 minutes before it can try again; the counter lives in `users`. (6) A role change, a password reset by an admin and a hard delete end all of that user's sessions at once. (7) Users are created only by an admin; there is no self sign-up and no e-mail sending, so a forgotten password is reset by an admin with a temporary password that must be changed at the next sign-in. (8) The last admin cannot be deleted or demoted, and an admin cannot delete their own account. |
+
 ---
 
 # PART C: Cross-cutting (core, decided before the PRD)
@@ -480,6 +521,8 @@ M2 source (`specs/product.md`): *"A user saves charts into a dashboard template 
 | 2026-12-15 | All M2 Part B items, constraints included, approved and locked | Owner approval at review |
 | 2026-12-19 | CI added (GitHub Actions, PR + push to `main`, reusing `bin/dev`), replacing the locked "CI: none for now" (§12 #2 closed); Playwright e2e in a root `e2e/` project run by `bin/dev e2e` in its own compose project; fake LLM provider (`LLM_PROVIDER=fake`, non-prod only); committed synthetic sample-data fixture | Owner request: CI with e2e for three journeys (add a connection, ask a question and get SQL results, create a dashboard from results) without calling a real LLM. Owner chose these options in the change-request interview |
 | 2026-12-19 | CI, e2e, fake provider and fixture items approved and locked | Owner approval at review |
+| 2026-12-20 | Part B for M3 proposed: password hashing (argon2-cffi), sign-in sessions and roles (own code, server-side sessions); core change proposed: `bin/dev create-admin` | `/plan-foundations --capabilities M3`, after the owner's M3 account decisions of 2026-12-20 (product.md "Decisions") |
+| 2026-12-20 | M3 Part B items and the `bin/dev create-admin` core change approved and locked | Owner approval at review |
 
 ## 14. Scaffold acceptance (F000)
 
