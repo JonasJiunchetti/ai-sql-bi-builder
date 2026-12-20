@@ -1,7 +1,7 @@
 # F011: Manage Users
 
 ## Status
-proposed
+done. Evidence: [F011](../evidence/F011/README.md)
 
 ## Source
 Milestone M3 in [`../product.md`](../product.md) and its Decisions: three roles, admin-created accounts, hard delete with the admin choosing who receives the dashboards.

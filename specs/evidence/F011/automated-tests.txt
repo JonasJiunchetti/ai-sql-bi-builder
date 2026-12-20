@@ -1,0 +1,40 @@
+Commit: 63b1208 (+ working tree)
+
+$ bin/dev lint
+All checks passed!
+85 files already formatted
+Layers: main -> modules -> core KEPT
+Module internals are private KEPT
+Only modules/llm imports the LLM SDKs KEPT (2 ignored imports)
+Only modules/accounts imports argon2 KEPT (1 ignored import)
+Contracts: 4 kept, 0 broken.
+All matched files use Prettier code style!
+
+$ bin/dev typecheck
+Success: no issues found in 79 source files
+
+$ bin/dev test
+================== 444 passed, 1 warning in 69.75s (0:01:09) ===================
+ Test Files  10 passed (10)
+      Tests  79 passed (79)
+
+$ bin/dev e2e   (run with the sandbox compose files, see README)
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001, Baseline: empty schema.
+INFO  [alembic.runtime.migration] Running upgrade 0001 -> 0002, Connections table.
+INFO  [alembic.runtime.migration] Running upgrade 0002 -> 0003, Dashboards and their saved charts.
+INFO  [alembic.runtime.migration] Running upgrade 0003 -> 0004, The date column a dashboard chart is filtered by.
+INFO  [alembic.runtime.migration] Running upgrade 0004 -> 0005, Users, sign-in sessions and dashboard owners.
+Created admin e2e-admin@example.test. Dashboards saved before sign-in given to them: 0.
+ Container ai-sql-bi-builder-e2e-web-1 Running 
+ Container ai-sql-bi-builder-e2e-db-1 Running 
+ Container ai-sql-bi-builder-e2e-proxy-1 Running 
+ Container ai-sql-bi-builder-e2e-api-1 Running 
+Running 7 tests using 2 workers
+  ✓  1 [sign-in] › tests/auth.setup.ts:5:1 › sign in as the e2e admin (145ms)
+  ✓  2 [chromium] › tests/ask-question.spec.ts:5:1 › ask a question and see the SQL and the result (1.9s)
+  ✓  3 [chromium] › tests/add-connection.spec.ts:5:1 › add a connection, test it, save it and see its schema (2.1s)
+  ✓  4 [chromium] › tests/create-dashboard.spec.ts:11:1 › save an answer to a new dashboard and see it rerun (3.0s)
+  ✓  6 [chromium] › tests/sign-in.spec.ts:7:1 › sign in, see the user menu, sign out (2.7s)
+  ✓  7 [chromium] › tests/smoke.spec.ts:3:1 › the app loads (882ms)
+  ✓  5 [chromium] › tests/manage-users.spec.ts:12:1 › an admin adds a builder, who builds a dashboard; deleting the builder hands it over (6.9s)
+  7 passed (10.3s)
