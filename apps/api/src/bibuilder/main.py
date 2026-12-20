@@ -37,6 +37,7 @@ def create_app() -> FastAPI:
     api.include_router(accounts.auth_router)
     # Everything else needs a signed-in user by default; routes raise the role they need.
     signed_in = APIRouter(dependencies=[Depends(accounts.require_role("viewer", "use the app"))])
+    signed_in.include_router(accounts.users_router)
     signed_in.include_router(connections.router)
     signed_in.include_router(questions.router)
     signed_in.include_router(dashboards.router)
@@ -45,6 +46,15 @@ def create_app() -> FastAPI:
     app.include_router(api)
     # connections must not import dashboards, which depends on it (docs/architecture.md).
     connections.register_usage("dashboards", dashboards.using_connection)
+    # Likewise accounts must not import dashboards: a leaving user's dashboards are handed over.
+    accounts.register_holdings(
+        "dashboards",
+        accounts.Holdings(
+            owned=dashboards.owned_by,
+            count_by_user=dashboards.count_by_owner,
+            hand_over=dashboards.hand_over,
+        ),
+    )
     install_error_handlers(app)
     return app
 

@@ -81,6 +81,9 @@ class DashboardOut(BaseModel):
     connection_id: int
     connection_name: str
     chart_count: int
+    owner_id: int | None
+    owner_name: str | None
+    """Null only for a dashboard saved before M3 and not yet given to the first admin."""
     created_at: datetime
     updated_at: datetime
 

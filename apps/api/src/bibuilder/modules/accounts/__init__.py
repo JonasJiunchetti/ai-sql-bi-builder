@@ -10,14 +10,18 @@ from bibuilder.modules.accounts._deps import (
     require_role,
     signed_in,
 )
+from bibuilder.modules.accounts._holdings import Holding, Holdings, register_holdings
 from bibuilder.modules.accounts._models import ROLES, Role, User
 from bibuilder.modules.accounts._router import router as auth_router
 from bibuilder.modules.accounts._schemas import NewUser
 from bibuilder.modules.accounts._service import AdminExistsError, admin_exists, create_first_admin
+from bibuilder.modules.accounts._users_router import router as users_router
 
 __all__ = [
     "ROLES",
     "AdminExistsError",
+    "Holding",
+    "Holdings",
     "NewUser",
     "RequireRole",
     "Role",
@@ -27,6 +31,8 @@ __all__ = [
     "check_origin",
     "create_first_admin",
     "current_user",
+    "register_holdings",
     "require_role",
     "signed_in",
+    "users_router",
 ]

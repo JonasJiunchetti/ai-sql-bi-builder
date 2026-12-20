@@ -8,6 +8,9 @@ export interface Dashboard {
   connection_id: number;
   connection_name: string;
   chart_count: number;
+  /** Null only for a dashboard saved before sign-in existed, not yet given to an admin. */
+  owner_id: number | null;
+  owner_name: string | null;
   created_at: string;
   updated_at: string;
 }

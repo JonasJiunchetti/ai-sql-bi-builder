@@ -47,6 +47,8 @@ const weekly: Dashboard = {
   connection_id: 7,
   connection_name: 'Sales',
   chart_count: 1,
+  owner_id: 1,
+  owner_name: 'Test admin',
   created_at: '2026-12-15T10:00:00Z',
   updated_at: '2026-12-15T10:00:00Z',
 };

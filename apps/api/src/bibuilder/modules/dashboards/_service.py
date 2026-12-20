@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bibuilder.core.config import get_settings
 from bibuilder.core.errors import ApiError
 from bibuilder.modules import charts
+from bibuilder.modules.accounts import Holding, User
 from bibuilder.modules.connections import (
     ConnectionDetails,
     ConnectionUser,
@@ -76,25 +77,31 @@ async def _get_chart(session: AsyncSession, dashboard_id: int, chart_id: int) ->
     return chart
 
 
-def _summaries() -> Select[tuple[Dashboard, Any, int]]:
+def _summaries() -> Select[tuple[Dashboard, Any, int, Any]]:
     chart_count = (
         select(func.count())
         .where(DashboardChart.dashboard_id == Dashboard.id)
         .correlate(Dashboard)
         .scalar_subquery()
     )
-    return select(Dashboard, _connections.c.name, chart_count).join(
-        _connections, _connections.c.id == Dashboard.connection_id
+    return (
+        select(Dashboard, _connections.c.name, chart_count, User.name)
+        .join(_connections, _connections.c.id == Dashboard.connection_id)
+        .outerjoin(User, User.id == Dashboard.owner_id)
     )
 
 
-def _out(dashboard: Dashboard, connection_name: str, chart_count: int) -> DashboardOut:
+def _out(
+    dashboard: Dashboard, connection_name: str, chart_count: int, owner_name: str | None
+) -> DashboardOut:
     return DashboardOut(
         id=dashboard.id,
         name=dashboard.name,
         connection_id=dashboard.connection_id,
         connection_name=connection_name,
         chart_count=chart_count,
+        owner_id=dashboard.owner_id,
+        owner_name=owner_name,
         created_at=dashboard.created_at,
         updated_at=dashboard.updated_at,
     )
@@ -455,3 +462,29 @@ async def give_ownerless_to(session: AsyncSession, user_id: int) -> int:
         update(Dashboard).where(Dashboard.owner_id.is_(None)).values(owner_id=user_id)
     )
     return int(result.rowcount)  # type: ignore[attr-defined]
+
+
+async def owned_by(session: AsyncSession, user_id: int) -> list[Holding]:
+    """Registered with `accounts` in `main.create_app()`, like the two functions below."""
+    rows = await session.execute(
+        select(Dashboard.id, Dashboard.name)
+        .where(Dashboard.owner_id == user_id)
+        .order_by(Dashboard.name)
+    )
+    return [Holding(id=row.id, name=row.name) for row in rows]
+
+
+async def count_by_owner(session: AsyncSession) -> dict[int, int]:
+    rows = await session.execute(
+        select(Dashboard.owner_id, func.count())
+        .where(Dashboard.owner_id.is_not(None))
+        .group_by(Dashboard.owner_id)
+    )
+    return {owner: count for owner, count in rows.tuples() if owner is not None}
+
+
+async def hand_over(session: AsyncSession, from_id: int, to_id: int) -> None:
+    """Shares, layout and charts stay as they are; only the owner changes. No commit."""
+    await session.execute(
+        update(Dashboard).where(Dashboard.owner_id == from_id).values(owner_id=to_id)
+    )

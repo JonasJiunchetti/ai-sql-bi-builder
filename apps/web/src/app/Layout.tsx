@@ -1,13 +1,15 @@
 import { Link, NavLink, Outlet } from 'react-router';
 
+import { type Action, can } from '../features/auth/can.ts';
 import { UserMenu } from '../features/auth/UserMenu.tsx';
 import { useSignedInUser } from '../features/auth/useMe.ts';
 import { HealthStatus } from '../features/health/HealthStatus.tsx';
 
-const LINKS = [
-  ['/dashboards', 'Dashboards'],
-  ['/connections', 'Connections'],
-] as const;
+const LINKS: [string, string, Action | null][] = [
+  ['/dashboards', 'Dashboards', null],
+  ['/connections', 'Connections', 'useConnections'],
+  ['/users', 'Users', 'manageUsers'],
+];
 
 export function Layout() {
   const me = useSignedInUser();
@@ -19,7 +21,7 @@ export function Layout() {
         </Link>
         {!me.must_change_password && (
           <nav aria-label="Main" className="flex gap-4">
-            {LINKS.map(([to, label]) => (
+            {LINKS.filter(([, , action]) => !action || can(me, action)).map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}

@@ -47,3 +47,41 @@ class NewUser(BaseModel):
     name: Name
     role: Role
     password: NewPassword
+
+
+class UserCreate(BaseModel):
+    name: Name
+    email: Email
+    role: Role
+    temporary_password: NewPassword
+    """Typed by the admin; the user must change it at the first sign-in."""
+
+
+class UserUpdate(BaseModel):
+    name: Name | None = None
+    role: Role | None = None
+    receiver_id: int | None = None
+    """Who receives the user's dashboards when they become a viewer."""
+
+
+class PasswordReset(BaseModel):
+    temporary_password: NewPassword
+
+
+class UserOut(Me):
+    dashboard_count: int
+
+
+class UserList(BaseModel):
+    users: list[UserOut]
+
+
+class DirectoryEntry(BaseModel):
+    id: int
+    name: str
+    email: str
+    role: Role
+
+
+class Directory(BaseModel):
+    users: list[DirectoryEntry]
