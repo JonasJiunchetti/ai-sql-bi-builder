@@ -13,7 +13,7 @@ from bibuilder.core.db import get_engine
 from bibuilder.main import create_app
 from bibuilder.modules.accounts import User, _holdings
 from bibuilder.modules.accounts._sessions import COOKIE
-from tests.auth import PASSWORD, add_user, signed_in_client
+from tests.auth import PASSWORD, add_connection, add_user, signed_in_client
 from tests.conftest import ClientAs
 
 pytestmark = pytest.mark.usefixtures("no_connections", "encryption_key")
@@ -21,10 +21,8 @@ pytestmark = pytest.mark.usefixtures("no_connections", "encryption_key")
 Details = dict[str, Any]
 
 
-async def _connection(client: AsyncClient, details: Details) -> int:
-    response = await client.post("/api/connections", json={**details, "name": "Sales"})
-    assert response.status_code == 201, response.text
-    return int(response.json()["id"])
+async def _connection(details: Details) -> int:
+    return await add_connection({**details, "name": "Sales"})
 
 
 async def _dashboard(client: AsyncClient, connection_id: int, name: str) -> int:
@@ -115,7 +113,7 @@ async def test_delete_needs_a_receiver_and_keeps_the_dashboards(
 ) -> None:
     builder = await add_user("builder")
     async with signed_in_client(create_app(), builder) as as_builder:
-        connection_id = await _connection(as_builder, target_database)
+        connection_id = await _connection(target_database)
         first = await _dashboard(as_builder, connection_id, "Sales by week")
         second = await _dashboard(as_builder, connection_id, "Stock")
         builder_token = as_builder.cookies[COOKIE]
@@ -166,9 +164,7 @@ async def test_demoting_an_owner_to_viewer_needs_a_receiver(
     builder = await add_user("builder")
     receiver = await add_user("builder")
     async with signed_in_client(create_app(), builder) as as_builder:
-        dashboard = await _dashboard(
-            as_builder, await _connection(as_builder, target_database), "Mine"
-        )
+        dashboard = await _dashboard(as_builder, await _connection(target_database), "Mine")
         refused = await client.patch(f"/api/users/{builder.id}", json={"role": "viewer"})
         assert refused.status_code == 409
         assert refused.json()["detail"]["code"] == "receiver_required"
@@ -317,9 +313,7 @@ async def test_a_delete_that_fails_half_way_changes_nothing(
     """The dashboards are moved first; when a later step fails, the move is undone too."""
     builder = await add_user("builder")
     async with signed_in_client(create_app(), builder) as as_builder:
-        dashboard = await _dashboard(
-            as_builder, await _connection(as_builder, target_database), "Half way"
-        )
+        dashboard = await _dashboard(as_builder, await _connection(target_database), "Half way")
 
     real = _holdings._registered["dashboards"]
 

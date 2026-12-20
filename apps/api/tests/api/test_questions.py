@@ -11,7 +11,7 @@ from bibuilder.core.config import get_settings
 from bibuilder.main import create_app
 from bibuilder.modules.llm import ProviderChain, SqlAnswer, get_chain
 from bibuilder.modules.questions import _schema_text
-from tests.auth import add_user, signed_in_client
+from tests.auth import add_connection, add_user, signed_in_client
 
 pytestmark = pytest.mark.usefixtures("no_connections", "encryption_key")
 
@@ -45,10 +45,8 @@ async def asking(fake: FakeProvider, no_connections: None) -> AsyncIterator[Asyn
         yield client
 
 
-async def _connect(client: AsyncClient, details: Details, *, is_sample: bool) -> int:
-    body = {"name": "Sales", "is_sample": is_sample, **details}
-    created: int = (await client.post("/api/connections", json=body)).json()["id"]
-    return created
+async def _connect(details: Details, *, is_sample: bool) -> int:
+    return await add_connection({"name": "Sales", "is_sample": is_sample, **details})
 
 
 async def _ask(client: AsyncClient, connection_id: int, question: str = "Who buys?") -> Response:
@@ -60,7 +58,7 @@ async def _ask(client: AsyncClient, connection_id: int, question: str = "Who buy
 async def test_answers_with_sql_explanation_model_and_result(
     asking: AsyncClient, target_database: Details, fake: FakeProvider
 ) -> None:
-    response = await _ask(asking, await _connect(asking, target_database, is_sample=True))
+    response = await _ask(asking, await _connect(target_database, is_sample=True))
 
     assert response.status_code == 200, response.text
     body = response.json()
@@ -77,7 +75,7 @@ async def test_answers_with_sql_explanation_model_and_result(
 async def test_the_provider_gets_the_schema_but_no_rows(
     asking: AsyncClient, target_database: Details, fake: FakeProvider
 ) -> None:
-    await _ask(asking, await _connect(asking, target_database, is_sample=True), "  Who buys?  ")
+    await _ask(asking, await _connect(target_database, is_sample=True), "  Who buys?  ")
     [(question, schema)] = fake.calls
     assert question == "Who buys?"
     assert "customers -- People who buy" in schema
@@ -92,7 +90,7 @@ async def test_free_tier_refuses_other_databases_before_calling_a_provider(
     fake: FakeProvider,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    connection_id = await _connect(asking, target_database, is_sample=False)
+    connection_id = await _connect(target_database, is_sample=False)
     monkeypatch.setattr(get_settings(), "llm_tier", "free")
     response = await _ask(asking, connection_id)
     assert response.status_code == 403
@@ -107,7 +105,7 @@ async def test_when_the_data_cannot_answer_nothing_runs(
     asking: AsyncClient, target_database: Details, fake: FakeProvider
 ) -> None:
     fake.sql = None
-    body = (await _ask(asking, await _connect(asking, target_database, is_sample=True))).json()
+    body = (await _ask(asking, await _connect(target_database, is_sample=True))).json()
     assert (body["sql"], body["result"], body["error"]) == (None, None, None)
     assert body["explanation"]
 
@@ -124,7 +122,7 @@ async def test_rejected_or_failed_sql_comes_back_with_the_reason(
     asking: AsyncClient, target_database: Details, fake: FakeProvider, sql: str, code: str
 ) -> None:
     fake.sql = sql
-    response = await _ask(asking, await _connect(asking, target_database, is_sample=True))
+    response = await _ask(asking, await _connect(target_database, is_sample=True))
     body = response.json()
     assert response.status_code == 200
     assert (body["sql"], body["result"], body["error"]["code"]) == (sql, None, code)
@@ -138,7 +136,7 @@ async def test_a_schema_too_large_is_refused_before_calling_a_provider(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(_schema_text, "MAX_SCHEMA_BYTES", 50)
-    response = await _ask(asking, await _connect(asking, target_database, is_sample=True))
+    response = await _ask(asking, await _connect(target_database, is_sample=True))
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "schema_too_large"
     assert fake.calls == []
@@ -150,7 +148,7 @@ async def test_without_a_key_asking_names_the_variable(
     for name in ("groq_api_key", "gemini_api_key"):
         monkeypatch.setattr(get_settings(), name, type(get_settings().groq_api_key)(""))
     assert (await client.get("/api/health")).status_code == 200
-    response = await _ask(client, await _connect(client, target_database, is_sample=True))
+    response = await _ask(client, await _connect(target_database, is_sample=True))
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "llm_not_configured"
     assert "GROQ_API_KEY" in response.json()["detail"]["message"]
@@ -173,7 +171,7 @@ async def test_a_fitting_chart_comes_with_the_result(
     asking: AsyncClient, target_database: Details, fake: FakeProvider
 ) -> None:
     fake.sql, fake.chart = BY_TYPE_SQL, BAR
-    body = (await _ask(asking, await _connect(asking, target_database, is_sample=True))).json()
+    body = (await _ask(asking, await _connect(target_database, is_sample=True))).json()
     assert body["result"]["rows"] == [["A", "10.5"], ["B", "20"]]
     assert (body["chart"], body["chart_note"]) == (BAR, None)
 
@@ -191,7 +189,7 @@ async def test_without_a_fitting_chart_the_table_comes_with_a_note(
     asking: AsyncClient, target_database: Details, fake: FakeProvider, chart: object, note: str
 ) -> None:
     fake.sql, fake.chart = BY_TYPE_SQL, chart
-    response = await _ask(asking, await _connect(asking, target_database, is_sample=True))
+    response = await _ask(asking, await _connect(target_database, is_sample=True))
     body = response.json()
     assert response.status_code == 200
     assert body["result"]["rows"] and body["chart"] is None
@@ -202,7 +200,7 @@ async def test_no_chart_and_no_note_when_nothing_ran(
     asking: AsyncClient, target_database: Details, fake: FakeProvider
 ) -> None:
     fake.sql, fake.chart = "select nothing from customers", BAR
-    body = (await _ask(asking, await _connect(asking, target_database, is_sample=True))).json()
+    body = (await _ask(asking, await _connect(target_database, is_sample=True))).json()
     assert body["error"]["code"] == "query_failed"
     assert (body["chart"], body["chart_note"]) == (None, None)
 
@@ -235,7 +233,7 @@ async def test_the_fake_provider_answers_the_revenue_question_end_to_end(
     monkeypatch.setattr(settings, "llm_provider", "fake")
     monkeypatch.setattr(settings, "llm_fallback_provider", "")
     async with signed_in_client(create_app(), await add_user("builder")) as client:
-        connection_id = await _connect(client, target_database, is_sample=True)
+        connection_id = await _connect(target_database, is_sample=True)
         response = await _ask(client, connection_id, "What is the total revenue by product type?")
 
     assert response.status_code == 200, response.text

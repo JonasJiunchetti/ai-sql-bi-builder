@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
 
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
+import { SignedInContext } from './signedIn.ts';
 import { useMe } from './useMe.ts';
 
 export const PASSWORD_PATH = '/password';
@@ -18,5 +19,9 @@ export function RequireAuth() {
   if (me.must_change_password && location.pathname !== PASSWORD_PATH) {
     return <Navigate to={PASSWORD_PATH} replace />;
   }
-  return <Outlet />;
+  return (
+    <SignedInContext value={me}>
+      <Outlet />
+    </SignedInContext>
+  );
 }

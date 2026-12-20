@@ -33,6 +33,8 @@ import {
   TILE_LIMITS,
   type TileUpdate,
 } from './api.ts';
+import { canEditDashboard } from '../auth/can.ts';
+import { useSignedInUser } from '../auth/useMe.ts';
 import { ChartTile, DRAG_HANDLE } from './ChartTile.tsx';
 import { rangeFromParams } from './dateRange.ts';
 import { DateRangeControl } from './DateRangeControl.tsx';
@@ -118,6 +120,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
   const [params, setParams] = useSearchParams();
   const range = rangeFromParams(params);
   const save = useSaveLayout();
+  const editable = canEditDashboard(useSignedInUser(), dashboard);
   const editing = draft !== null;
   const charts = applied(dashboard.charts, draft);
 
@@ -195,14 +198,14 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
               Refresh
             </Button>
             {/* Narrow windows show a stacked copy of the layout, so there is nothing to arrange. */}
-            {wide && dashboard.charts.length > 0 && (
+            {editable && wide && dashboard.charts.length > 0 && (
               <Button variant="outline" onClick={startEditing}>
                 <LayoutGridIcon aria-hidden />
                 Edit layout
               </Button>
             )}
-            <RenameDashboard dashboard={dashboard} />
-            <DeleteDashboard dashboard={dashboard} />
+            {editable && <RenameDashboard dashboard={dashboard} />}
+            {editable && <DeleteDashboard dashboard={dashboard} />}
           </>
         )}
       </div>
@@ -216,7 +219,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
       {dashboard.charts.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
           <p className="font-medium text-foreground">This dashboard has no charts</p>
-          <p className="text-sm">Save a query result to it from a connection page.</p>
+          {editable && <p className="text-sm">Save a query result to it from a connection page.</p>}
         </div>
       ) : (
         <Tiles
@@ -227,6 +230,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
           round={round}
           width={width}
           draft={draft}
+          editable={editable}
           editing={editing && wide}
           onMove={(moved) => setDraft((current) => current && { ...current, ...moved })}
           onEdit={(tile) =>
@@ -270,6 +274,8 @@ interface TilesProps {
   round: number;
   width: number;
   draft: Draft | null;
+  /** The user may change this dashboard: owner or admin (F012). */
+  editable: boolean;
   /** Dragging and resizing are on only here, so nothing moves by accident while presenting. */
   editing: boolean;
   onMove: (moved: Draft) => void;
@@ -277,7 +283,8 @@ interface TilesProps {
 }
 
 function Tiles(props: TilesProps) {
-  const { dashboardId, connectionId, range, charts, round, width, draft, editing } = props;
+  const { dashboardId, connectionId, range, charts, round, width, draft, editable, editing } =
+    props;
   const { onMove, onEdit } = props;
   const remove = useRemoveChart();
   const wide = width >= GRID_MIN_WIDTH;
@@ -322,6 +329,7 @@ function Tiles(props: TilesProps) {
               chart={chart}
               draftType={draft?.[chart.id]?.chart_type}
               round={round}
+              editable={editable}
               editing={editing}
               onEdit={(change) => onEdit({ id: chart.id, ...change })}
               removing={remove.isPending}

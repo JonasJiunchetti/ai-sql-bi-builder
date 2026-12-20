@@ -62,3 +62,13 @@ async def signed_in_client(app: FastAPI, user: User) -> AsyncIterator[AsyncClien
         transport=ASGITransport(app=app), base_url="http://test", cookies={COOKIE: token}
     ) as client:
         yield client
+
+
+async def add_connection(body: dict[str, object]) -> int:
+    """Adds a connection as a new admin: only admins add connections (F012)."""
+    from bibuilder.main import create_app
+
+    async with signed_in_client(create_app(), await add_user("admin")) as admin:
+        response = await admin.post("/api/connections", json=body)
+    assert response.status_code == 201, response.text
+    return int(response.json()["id"])

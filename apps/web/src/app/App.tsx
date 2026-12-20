@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 
+import { Allowed } from '../features/auth/Allowed.tsx';
 import { PasswordPage } from '../features/auth/PasswordPage.tsx';
 import { RequireAuth } from '../features/auth/RequireAuth.tsx';
 import { SignInPage } from '../features/auth/SignInPage.tsx';
@@ -41,11 +42,15 @@ export function App() {
           <Route element={<RequireAuth />}>
             <Route element={<Layout />}>
               <Route index element={<Navigate to="/dashboards" replace />} />
-              <Route path="/connections" element={<ConnectionsPage />} />
-              <Route path="/connections/:id" element={<ConnectionPage />} />
+              <Route element={<Allowed action="useConnections" />}>
+                <Route path="/connections" element={<ConnectionsPage />} />
+                <Route path="/connections/:id" element={<ConnectionPage />} />
+              </Route>
               <Route path="/dashboards" element={<DashboardsPage />} />
               <Route path="/dashboards/:id" element={<DashboardPage />} />
-              <Route path="/users" element={<UsersPage />} />
+              <Route element={<Allowed action="manageUsers" />}>
+                <Route path="/users" element={<UsersPage />} />
+              </Route>
               <Route path="/password" element={<PasswordPage />} />
               <Route path="*" element={<p>Page not found.</p>} />
             </Route>

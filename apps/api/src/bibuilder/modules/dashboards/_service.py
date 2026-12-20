@@ -68,6 +68,17 @@ async def _get(session: AsyncSession, dashboard_id: int, *, lock: bool = False) 
     return dashboard
 
 
+async def check_can_edit(session: AsyncSession, dashboard_id: int, user: User) -> None:
+    """Builders edit their own dashboards; admins edit any (F012)."""
+    dashboard = await _get(session, dashboard_id)
+    if user.role != "admin" and dashboard.owner_id != user.id:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "forbidden",
+            "Only the owner of this dashboard or an admin can change it.",
+        )
+
+
 async def _get_chart(session: AsyncSession, dashboard_id: int, chart_id: int) -> DashboardChart:
     chart = await session.get(DashboardChart, chart_id)
     if chart is None or chart.dashboard_id != dashboard_id:

@@ -1,10 +1,13 @@
 import { LayoutDashboardIcon } from 'lucide-react';
 import { Link } from 'react-router';
 
+import { can } from '../auth/can.ts';
+import { useSignedInUser } from '../auth/useMe.ts';
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
 import { useDashboards } from './useDashboards.ts';
 
 export function DashboardsPage() {
+  const builds = can(useSignedInUser(), 'buildDashboards');
   const { data, error, isPending } = useDashboards();
   return (
     <section className="grid gap-5">
@@ -15,7 +18,9 @@ export function DashboardsPage() {
         <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
           <p className="font-medium text-foreground">No dashboards yet</p>
           <p className="text-sm">
-            Run a query on a connection, then choose “Save to dashboard” under its result.
+            {builds
+              ? 'Run a query on a connection, then choose “Save to dashboard” under its result.'
+              : 'Dashboards shared with you will appear here.'}
           </p>
         </div>
       )}

@@ -2,6 +2,8 @@ import { DatabaseIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
+import { can } from '../auth/can.ts';
+import { useSignedInUser } from '../auth/useMe.ts';
 import { Badge } from '../../shared/ui/badge.tsx';
 import { Button } from '../../shared/ui/button.tsx';
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
@@ -12,6 +14,8 @@ import { DeleteConnectionButton } from './DeleteConnectionButton.tsx';
 import { useAddSample, useConnections, useDeleteConnection } from './useConnections.ts';
 
 export function ConnectionsPage() {
+  const me = useSignedInUser();
+  const manage = can(me, 'manageConnections');
   const { data, error, isPending } = useConnections();
   const addSample = useAddSample();
   const remove = useDeleteConnection();
@@ -24,7 +28,7 @@ export function ConnectionsPage() {
     <section className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Connections</h1>
-        {!adding && (
+        {manage && !adding && (
           <div className="flex flex-wrap gap-2">
             {data?.sample_available && (
               <Button
@@ -56,7 +60,11 @@ export function ConnectionsPage() {
       {data?.connections.length === 0 && !adding && (
         <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
           <p className="font-medium text-foreground">No databases connected yet</p>
-          <p className="text-sm">Add your own Postgres database, or try the sample one.</p>
+          <p className="text-sm">
+            {manage
+              ? 'Add your own Postgres database, or try the sample one.'
+              : 'Ask an admin to connect a database.'}
+          </p>
         </div>
       )}
       {data && data.connections.length > 0 && (
@@ -78,11 +86,13 @@ export function ConnectionsPage() {
                   {connection.database} on {connection.host}
                 </p>
               </div>
-              <DeleteConnectionButton
-                connection={connection}
-                onConfirm={() => remove.mutate({ id: connection.id })}
-                disabled={remove.isPending}
-              />
+              {manage && (
+                <DeleteConnectionButton
+                  connection={connection}
+                  onConfirm={() => remove.mutate({ id: connection.id })}
+                  disabled={remove.isPending}
+                />
+              )}
             </li>
           ))}
         </ul>
