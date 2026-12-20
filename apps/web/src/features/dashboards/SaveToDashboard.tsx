@@ -19,7 +19,9 @@ import { Input } from '../../shared/ui/input.tsx';
 import { Label } from '../../shared/ui/label.tsx';
 import { NativeSelect, NativeSelectOption } from '../../shared/ui/native-select.tsx';
 import { MAX_NAME, MAX_TITLE } from './api.ts';
-import { useDashboards, useSaveChart } from './useDashboards.ts';
+import { effectiveKey, findColumn } from './dateColumns.ts';
+import { DateColumnSelect } from './DateColumnSelect.tsx';
+import { useDashboards, useDateColumns, useSaveChart } from './useDashboards.ts';
 
 const NEW = 'new';
 
@@ -87,6 +89,8 @@ function SaveForm({
   const [title, setTitle] = useState(spec?.title ?? '');
   const [picked, setPicked] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [pickedColumn, setPickedColumn] = useState<string | null>(null);
+  const candidates = useDateColumns(connectionId, sql);
   // Until the user picks, the newest dashboard on this connection is chosen, else a new one.
   const target = picked ?? (onThisConnection[0] ? String(onThisConnection[0].id) : NEW);
 
@@ -94,10 +98,16 @@ function SaveForm({
     event.preventDefault();
     if (save.isPending) return;
     const existing = onThisConnection.find((d) => String(d.id) === target);
+    const key = effectiveKey(pickedColumn, undefined, candidates.data);
     save.mutate(
       {
         target: existing ? { id: existing.id } : { name: name.trim(), connectionId },
-        chart: { title: title.trim(), sql, chart_spec: spec },
+        chart: {
+          title: title.trim(),
+          sql,
+          chart_spec: spec,
+          date_column: findColumn(key, candidates.data),
+        },
       },
       { onSuccess: (id) => onSaved({ id, name: existing?.name ?? name.trim() }) },
     );
@@ -146,6 +156,18 @@ function SaveForm({
           <NativeSelectOption value={NEW}>New dashboard…</NativeSelectOption>
         </NativeSelect>
       </div>
+      <DateColumnSelect
+        id="date-column"
+        connectionId={connectionId}
+        sql={sql}
+        picked={pickedColumn}
+        onPick={setPickedColumn}
+        hint={
+          <p className="text-sm text-muted-foreground">
+            A dashboard date range filters the chart by this column.
+          </p>
+        }
+      />
       {target === NEW && (
         <div className="grid gap-2">
           <Label htmlFor="dashboard-name">New dashboard name</Label>
@@ -161,7 +183,10 @@ function SaveForm({
       {dashboards.error && <ErrorMessage error={dashboards.error} />}
       {save.error && <ErrorMessage error={save.error} />}
       <DialogFooter>
-        <Button type="submit" disabled={save.isPending || dashboards.isPending}>
+        <Button
+          type="submit"
+          disabled={save.isPending || dashboards.isPending || candidates.isPending}
+        >
           {save.isPending ? 'Saving…' : 'Save'}
         </Button>
       </DialogFooter>

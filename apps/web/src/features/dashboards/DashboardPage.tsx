@@ -1,7 +1,7 @@
 import { CheckIcon, LayoutGridIcon, PencilIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import ReactGridLayout, { type Layout, useContainerWidth } from 'react-grid-layout';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 
 import {
   AlertDialog,
@@ -26,8 +26,16 @@ import {
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
 import { Input } from '../../shared/ui/input.tsx';
 import { Label } from '../../shared/ui/label.tsx';
-import { type DashboardDetail, MAX_NAME, TILE_LIMITS, type TileUpdate } from './api.ts';
+import {
+  type DashboardDetail,
+  type DateRange,
+  MAX_NAME,
+  TILE_LIMITS,
+  type TileUpdate,
+} from './api.ts';
 import { ChartTile, DRAG_HANDLE } from './ChartTile.tsx';
+import { rangeFromParams } from './dateRange.ts';
+import { DateRangeControl } from './DateRangeControl.tsx';
 import {
   useDashboard,
   useDeleteDashboard,
@@ -106,9 +114,29 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
   const [round, setRound] = useState(0);
   const [ranAt, setRanAt] = useState(() => new Date());
   const [draft, setDraft] = useState<Draft | null>(null);
+  // The range lives only in the URL (FR-5): a link without it opens on all data.
+  const [params, setParams] = useSearchParams();
+  const range = rangeFromParams(params);
   const save = useSaveLayout();
   const editing = draft !== null;
   const charts = applied(dashboard.charts, draft);
+
+  function changeRange(next: DateRange) {
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current);
+        for (const [key, value] of [
+          ['from', next.from],
+          ['to', next.to],
+        ] as const) {
+          if (value) updated.set(key, value);
+          else updated.delete(key);
+        }
+        return updated;
+      },
+      { replace: true },
+    );
+  }
 
   function startEditing() {
     save.reset();
@@ -155,6 +183,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
           </>
         ) : (
           <>
+            <DateRangeControl range={range} onChange={changeRange} />
             <Button
               variant="outline"
               onClick={() => {
@@ -192,6 +221,8 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
       ) : (
         <Tiles
           dashboardId={dashboard.id}
+          connectionId={dashboard.connection_id}
+          range={range}
           charts={charts}
           round={round}
           width={width}
@@ -233,6 +264,8 @@ function limits(chart: Chart) {
 
 interface TilesProps {
   dashboardId: number;
+  connectionId: number;
+  range: DateRange;
   charts: Chart[];
   round: number;
   width: number;
@@ -243,7 +276,9 @@ interface TilesProps {
   onEdit: (tile: Pick<TileUpdate, 'id' | 'title' | 'chart_type'>) => void;
 }
 
-function Tiles({ dashboardId, charts, round, width, draft, editing, onMove, onEdit }: TilesProps) {
+function Tiles(props: TilesProps) {
+  const { dashboardId, connectionId, range, charts, round, width, draft, editing } = props;
+  const { onMove, onEdit } = props;
   const remove = useRemoveChart();
   const wide = width >= GRID_MIN_WIDTH;
   const layout = wide
@@ -282,6 +317,8 @@ function Tiles({ dashboardId, charts, round, width, draft, editing, onMove, onEd
           <div key={chart.id}>
             <ChartTile
               dashboardId={dashboardId}
+              connectionId={connectionId}
+              range={range}
               chart={chart}
               draftType={draft?.[chart.id]?.chart_type}
               round={round}

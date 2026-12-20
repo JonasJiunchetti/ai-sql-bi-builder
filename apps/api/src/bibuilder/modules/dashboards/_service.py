@@ -1,6 +1,6 @@
 """Dashboards and their saved charts. A run makes no AI call: guard, executor, chart check."""
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import status
 from sqlalchemy import Select, column, func, select, table
@@ -15,6 +15,7 @@ from bibuilder.modules.connections import (
     ConnectionUser,
     details_of,
     get_connection,
+    read_schema,
     run_query,
 )
 from bibuilder.modules.dashboards._layout import (
@@ -30,15 +31,20 @@ from bibuilder.modules.dashboards._schemas import (
     ChartCreate,
     ChartOut,
     ChartRun,
+    ChartRunRequest,
     DashboardCreate,
     DashboardDetail,
     DashboardList,
     DashboardOut,
+    DateColumn,
+    DateColumnCandidate,
+    DateColumnCandidates,
+    DateColumnsRequest,
     ExecutionError,
     LayoutUpdate,
     TileUpdate,
 )
-from bibuilder.modules.sqlguard import guard
+from bibuilder.modules.sqlguard import add_date_range, guard, tables_read
 
 # Only the name is read, so the connections module's model stays private to it.
 _connections = table("connections", column("id"), column("name"))
@@ -157,7 +163,98 @@ async def delete(session: AsyncSession, dashboard_id: int) -> None:
     await session.commit()
 
 
+def _is_date_type(type_: str) -> bool:
+    """format_type names: date, timestamp [(p)] without time zone, timestamp with time zone."""
+    return type_ == "date" or type_.startswith("timestamp")
+
+
+async def _candidates(details: ConnectionDetails, sql: str) -> list[DateColumnCandidate]:
+    """Date and timestamp columns of the tables the SQL reads, in schema order."""
+    query = guard(sql, row_cap=get_settings().query_row_limit)
+    refs = tables_read(query.sql)
+    if not refs:
+        return []
+    schema = await read_schema(details)
+    read: dict[tuple[str, str], Any] = {}
+    for ref in refs:
+        found = [
+            t
+            for t in schema.tables
+            if t.name == ref.name and (ref.schema is None or t.schema_name == ref.schema)
+        ]
+        if ref.schema is None and any(t.schema_name == "public" for t in found):
+            found = [t for t in found if t.schema_name == "public"]
+        read.update({(t.schema_name, t.name): t for t in found})
+    columns = [
+        (t.schema_name, t.name, c.name)
+        for t in read.values()
+        for c in t.columns
+        if _is_date_type(c.type)
+    ]
+    short = [f"{table}.{column}" for _, table, column in columns]
+    return [
+        DateColumnCandidate(
+            schema_name=schema_name,
+            table=table,
+            column=column,
+            label=(
+                f"{schema_name}.{table}.{column}"
+                if schema_name != "public" or short.count(f"{table}.{column}") > 1
+                else f"{table}.{column}"
+            ),
+        )
+        for schema_name, table, column in columns
+    ]
+
+
+def _bad_date_column(message: str) -> ApiError:
+    return ApiError(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_date_column", message)
+
+
+async def _check_date_column(details: ConnectionDetails, sql: str, chosen: DateColumn) -> None:
+    """The column must belong to a table the SQL reads and be a date or timestamp."""
+    candidates = await _candidates(details, sql)
+    if not any(
+        (c.schema_name, c.table, c.column) == (chosen.schema_name, chosen.table, chosen.column)
+        for c in candidates
+    ):
+        name = f"{chosen.schema_name}.{chosen.table}.{chosen.column}"
+        raise _bad_date_column(
+            f"{name} cannot be the date column: it must be a date or timestamp column of a "
+            "table this SQL reads."
+        )
+
+
+async def date_columns(session: AsyncSession, data: DateColumnsRequest) -> DateColumnCandidates:
+    details = details_of(await get_connection(session, data.connection_id))
+    await session.close()
+    return DateColumnCandidates(columns=await _candidates(details, data.sql))
+
+
+async def set_date_column(
+    session: AsyncSession, dashboard_id: int, chart_id: int, chosen: DateColumn | None
+) -> ChartOut:
+    dashboard = await _get(session, dashboard_id)
+    if chosen is not None:
+        sql = (await _get_chart(session, dashboard_id, chart_id)).sql
+        details = details_of(await get_connection(session, dashboard.connection_id))
+        # The schema read takes a moment. Do not hold an app database connection meanwhile.
+        await session.close()
+        await _check_date_column(details, sql, chosen)
+    dashboard = await _get(session, dashboard_id)
+    chart = await _get_chart(session, dashboard_id, chart_id)
+    chart.date_column = chosen.model_dump(by_alias=True) if chosen else None
+    dashboard.updated_at = func.now()
+    await session.commit()
+    return ChartOut.model_validate(chart)
+
+
 async def add_chart(session: AsyncSession, dashboard_id: int, data: ChartCreate) -> ChartOut:
+    if data.date_column is not None:
+        dashboard = await _get(session, dashboard_id)
+        details = details_of(await get_connection(session, dashboard.connection_id))
+        await session.close()
+        await _check_date_column(details, data.sql, data.date_column)
     # The lock keeps the count and the free position right when two saves arrive together.
     dashboard = await _get(session, dashboard_id, lock=True)
     boxes = [
@@ -181,6 +278,7 @@ async def add_chart(session: AsyncSession, dashboard_id: int, data: ChartCreate)
         title=data.title,
         sql=data.sql,
         chart_spec=data.chart_spec.model_dump() if data.chart_spec else None,
+        date_column=data.date_column.model_dump(by_alias=True) if data.date_column else None,
         x=box.x,
         y=box.y,
         w=box.w,
@@ -199,11 +297,16 @@ async def remove_chart(session: AsyncSession, dashboard_id: int, chart_id: int) 
     await session.commit()
 
 
-async def run_chart(session: AsyncSession, dashboard_id: int, chart_id: int) -> ChartRun:
-    """Each tile runs on its own, so one failure never hides the others."""
+async def run_chart(
+    session: AsyncSession, dashboard_id: int, chart_id: int, requested: ChartRunRequest
+) -> ChartRun:
+    """Each tile runs on its own, so one failure never hides the others.
+
+    With a date range and a date column, the range is added to the SQL before the guard sees it.
+    """
     dashboard = await _get(session, dashboard_id)
     chart = await _get_chart(session, dashboard_id, chart_id)
-    sql, spec = chart.sql, chart.chart_spec
+    sql, spec, date_column = chart.sql, chart.chart_spec, chart.date_column
     connection = await get_connection(session, dashboard.connection_id)
     try:
         details = details_of(connection)
@@ -211,16 +314,36 @@ async def run_chart(session: AsyncSession, dashboard_id: int, chart_id: int) -> 
         return ChartRun(error=ExecutionError(code=error.code, message=error.message))
     # The query can take seconds. Do not hold an app database connection meanwhile.
     await session.close()
+    asked = requested.from_date is not None or requested.to_date is not None
+    date_filter: Literal["applied", "not_applicable"] | None = "not_applicable" if asked else None
     try:
+        if asked and date_column is not None:
+            ranged = add_date_range(
+                sql,
+                schema=date_column["schema"],
+                table=date_column["table"],
+                column=date_column["column"],
+                start=requested.from_date,
+                end=requested.to_date,
+            )
+            if ranged.placed:
+                sql, date_filter = ranged.sql, "applied"
         query = guard(sql, row_cap=get_settings().query_row_limit)
         result = await run_query(details, query)
     except ApiError as error:
         return ChartRun(error=ExecutionError(code=error.code, message=error.message))
+    ran = query.sql if date_filter == "applied" else None
     if spec is None:
         # Saved as a table on purpose: nothing to check, nothing to explain.
-        return ChartRun(result=result)
+        return ChartRun(result=result, date_filter=date_filter, filtered_sql=ran)
     checked = charts.check(spec, result.columns, result.rows)
-    return ChartRun(result=result, chart=checked.chart, chart_note=checked.note)
+    return ChartRun(
+        result=result,
+        chart=checked.chart,
+        chart_note=checked.note,
+        date_filter=date_filter,
+        filtered_sql=ran,
+    )
 
 
 async def _charts_of(session: AsyncSession, dashboard_id: int) -> list[DashboardChart]:

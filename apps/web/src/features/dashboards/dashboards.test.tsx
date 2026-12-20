@@ -54,6 +54,7 @@ const saved = (changes: Partial<SavedChart>): SavedChart => ({
   title: 'Revenue',
   sql: 'select product_type, revenue from t',
   chart_spec: bar,
+  date_column: null,
   x: 0,
   y: 0,
   w: 6,
@@ -80,6 +81,7 @@ const basics = (dashboards: Dashboard[] = []): Record<string, Handler> => ({
     Response.json({ connections: [connection], sample_available: false }),
   'GET /api/connections/7/schema': () => Response.json({ tables: [] }),
   'GET /api/dashboards': () => Response.json({ dashboards }),
+  'POST /api/dashboards/date-columns': () => Response.json({ columns: [] }),
 });
 
 async function openSaveDialog() {
@@ -125,7 +127,12 @@ describe('saving to a dashboard', () => {
     );
     expect(sent('POST /api/dashboards')).toEqual([{ name: 'Weekly sales', connection_id: 7 }]);
     expect(sent('POST /api/dashboards/3/charts')).toEqual([
-      { title: 'Revenue', sql: answer.sql, chart_spec: { ...bar, type: 'line' } },
+      {
+        title: 'Revenue',
+        sql: answer.sql,
+        chart_spec: { ...bar, type: 'line' },
+        date_column: null,
+      },
     ]);
   });
 
@@ -158,7 +165,7 @@ describe('saving to a dashboard', () => {
 
     await screen.findByRole('link', { name: 'Weekly sales' });
     expect(sent('POST /api/dashboards/3/charts')).toEqual([
-      { title: 'Ones', sql: 'select 1', chart_spec: null },
+      { title: 'Ones', sql: 'select 1', chart_spec: null, date_column: null },
     ]);
   });
 
@@ -223,18 +230,24 @@ describe('the dashboards', () => {
         error: null,
         chart: bar,
         chart_note: null,
+        date_filter: null,
+        filtered_sql: null,
       }),
       'POST /api/dashboards/3/charts/2/run': runs({
         result: null,
         error: { code: 'query_failed', message: 'column "amount" does not exist' },
         chart: null,
         chart_note: null,
+        date_filter: null,
+        filtered_sql: null,
       }),
       'POST /api/dashboards/3/charts/3/run': runs({
         result: byType,
         error: null,
         chart: null,
         chart_note: 'The saved chart no longer fits this result, so it is shown as a table.',
+        date_filter: null,
+        filtered_sql: null,
       }),
     });
     render(<App />);
@@ -515,5 +528,205 @@ describe('arranging a dashboard', () => {
     expect(await screen.findByRole('article', { name: 'Revenue' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit layout' })).not.toBeInTheDocument();
+  });
+});
+
+describe('filtering a dashboard by date', () => {
+  const orderDate = { schema: 'public', table: 'orders', column: 'order_date' };
+  const candidates = [{ ...orderDate, label: 'orders.order_date' }];
+  const detail: DashboardDetail = {
+    ...weekly,
+    charts: [
+      saved({ id: 1, title: 'Revenue', date_column: orderDate }),
+      saved({ id: 2, title: 'Fixed', x: 6, date_column: null }),
+    ],
+  };
+  const run = (extra: Partial<ChartRun>): Handler => {
+    return () =>
+      Response.json({
+        result: byType,
+        error: null,
+        chart: bar,
+        chart_note: null,
+        date_filter: null,
+        filtered_sql: null,
+        ...extra,
+      });
+  };
+  const routes = (): Record<string, Handler> => ({
+    ...basics([weekly]),
+    'GET /api/dashboards/3': () => Response.json(detail),
+    'POST /api/dashboards/3/charts/1/run': (body) => {
+      const range = body as { from?: string | null; to?: string | null } | undefined;
+      return range
+        ? run({ date_filter: 'applied', filtered_sql: 'select … where order_date >= 2026-01-01' })(
+            body,
+          )
+        : run({})(body);
+    },
+    'POST /api/dashboards/3/charts/2/run': (body) =>
+      body ? run({ date_filter: 'not_applicable' })(body) : run({})(body),
+  });
+
+  it('sets the URL from the picker, reruns every tile with the range, and Clear empties it', async () => {
+    window.history.pushState({}, '', '/dashboards/3');
+    const sent = mockApi(routes());
+    render(<App />);
+    await screen.findByRole('article', { name: 'Revenue' });
+    await waitFor(() => expect(sent('POST /api/dashboards/3/charts/1/run')).toHaveLength(1));
+    expect(sent('POST /api/dashboards/3/charts/1/run')).toEqual([undefined]);
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Date range: All dates/ }));
+    expect(await screen.findByText(/Dates as stored in the database/)).toBeInTheDocument();
+    const days = await screen.findAllByRole('button', { name: /\b(?:1st|15th)\b/ });
+    fireEvent.click(days[0]!);
+    // One click picks a single day, both ends; an end is left open with its own button.
+    await waitFor(() => expect(window.location.search).toMatch(/^\?from=[\d-]+&to=[\d-]+$/));
+    fireEvent.click(screen.getByRole('button', { name: 'Open end' }));
+    await waitFor(() => expect(window.location.search).toMatch(/^\?from=\d{4}-\d{2}-01$/));
+    const from = new URLSearchParams(window.location.search).get('from')!;
+
+    await waitFor(() => expect(sent('POST /api/dashboards/3/charts/1/run')).toHaveLength(3));
+    await waitFor(() => expect(sent('POST /api/dashboards/3/charts/2/run')).toHaveLength(3));
+    expect(sent('POST /api/dashboards/3/charts/1/run')[2]).toEqual({ from, to: null });
+    expect(sent('POST /api/dashboards/3/charts/2/run')[2]).toEqual({ from, to: null });
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+    await waitFor(() => expect(sent('POST /api/dashboards/3/charts/1/run')).toHaveLength(4));
+    expect(sent('POST /api/dashboards/3/charts/1/run')[3]).toBeUndefined();
+  });
+
+  it('restores the range from the URL on load, and shows the SQL that ran', async () => {
+    window.history.pushState({}, '', '/dashboards/3?from=2026-01-01&to=2026-01-31');
+    const sent = mockApi(routes());
+    render(<App />);
+    const revenue = await screen.findByRole('article', { name: 'Revenue' });
+    await waitFor(() =>
+      expect(sent('POST /api/dashboards/3/charts/1/run')).toEqual([
+        { from: '2026-01-01', to: '2026-01-31' },
+      ]),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Date range: 2026-01-01 to 2026-01-31' }),
+    ).toBeInTheDocument();
+    await within(revenue).findByRole('img', { name: 'Bar chart: Revenue' });
+    fireEvent.click(within(revenue).getByRole('button', { name: 'SQL' }));
+    expect(within(revenue).getByText(/where order_date >= 2026-01-01/)).toBeInTheDocument();
+  });
+
+  it('ignores a malformed or backwards range in the URL', async () => {
+    window.history.pushState({}, '', '/dashboards/3?from=2026-02-01&to=2026-01-01');
+    const sent = mockApi(routes());
+    render(<App />);
+    await screen.findByRole('article', { name: 'Revenue' });
+    await waitFor(() => expect(sent('POST /api/dashboards/3/charts/1/run')).toHaveLength(1));
+    expect(sent('POST /api/dashboards/3/charts/1/run')).toEqual([undefined]);
+  });
+
+  it('opens empty from the Dashboards list, even after a filtered visit', async () => {
+    window.history.pushState({}, '', '/dashboards/3?from=2026-01-01');
+    const sent = mockApi(routes());
+    render(<App />);
+    await screen.findByRole('article', { name: 'Revenue' });
+    fireEvent.click(screen.getByRole('link', { name: 'Dashboards' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Weekly sales' }));
+    await screen.findByRole('article', { name: 'Revenue' });
+    expect(window.location.search).toBe('');
+    expect(screen.getByRole('button', { name: /Date range: All dates/ })).toBeInTheDocument();
+    await waitFor(() => {
+      const bodies = sent('POST /api/dashboards/3/charts/1/run');
+      expect(bodies.at(-1)).toBeUndefined();
+    });
+  });
+
+  it("notes a tile the range does not apply to, and shows each tile's date column", async () => {
+    window.history.pushState({}, '', '/dashboards/3?to=2026-01-31');
+    mockApi(routes());
+    render(<App />);
+    const fixed = await screen.findByRole('article', { name: 'Fixed' });
+    expect(
+      await within(fixed).findByText('The date range does not apply to this chart'),
+    ).toBeInTheDocument();
+    expect(within(fixed).getByText('No date filter')).toBeInTheDocument();
+    const revenue = screen.getByRole('article', { name: 'Revenue' });
+    expect(within(revenue).getByText('Date column: orders.order_date')).toBeInTheDocument();
+    expect(
+      within(revenue).queryByText('The date range does not apply to this chart'),
+    ).not.toBeInTheDocument();
+  });
+
+  it("changes a tile's date column from its menu in view mode", async () => {
+    window.history.pushState({}, '', '/dashboards/3');
+    const sent = mockApi({
+      ...routes(),
+      'POST /api/dashboards/date-columns': () => Response.json({ columns: candidates }),
+      'PATCH /api/dashboards/3/charts/2': () =>
+        Response.json(saved({ id: 2, date_column: orderDate })),
+    });
+    render(<App />);
+    await screen.findByRole('article', { name: 'Fixed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Date column of Fixed' }));
+    const dialog = await screen.findByRole('dialog');
+    const select = await within(dialog).findByLabelText('Date column');
+    await waitFor(() => expect(select).toBeEnabled());
+    // A saved "none" is kept, not replaced by the only candidate.
+    expect(select).toHaveValue('');
+    fireEvent.change(select, {
+      target: { value: JSON.stringify(['public', 'orders', 'order_date']) },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent('PATCH /api/dashboards/3/charts/2')).toHaveLength(1));
+    expect(sent('PATCH /api/dashboards/3/charts/2')[0]).toEqual({ date_column: orderDate });
+  });
+
+  it('preselects the only date column in the save dialog, and offers none otherwise', async () => {
+    const sent = mockApi({
+      ...basics([weekly]),
+      'POST /api/questions': () => Response.json(answer),
+      'POST /api/dashboards/date-columns': () => Response.json({ columns: candidates }),
+      'POST /api/dashboards/3/charts': () => Response.json(saved({}), { status: 201 }),
+    });
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Ask a question'), { target: { value: 'Q?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    await screen.findByRole('table', { name: 'Query result' });
+    const dialog = await openSaveDialog();
+    const select = within(dialog).getByLabelText('Date column');
+    await waitFor(() =>
+      expect(select).toHaveValue(JSON.stringify(['public', 'orders', 'order_date'])),
+    );
+    expect(within(select).getByRole('option', { name: 'orders.order_date' })).toBeInTheDocument();
+    expect(within(select).getByRole('option', { name: 'No date filter' })).toBeInTheDocument();
+    expect(sent('POST /api/dashboards/date-columns')).toEqual([
+      { connection_id: 7, sql: answer.sql },
+    ]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent('POST /api/dashboards/3/charts')).toHaveLength(1));
+    expect(sent('POST /api/dashboards/3/charts')[0]).toMatchObject({ date_column: orderDate });
+  });
+
+  it('does not preselect when there are several candidates, or none', async () => {
+    mockApi({
+      ...basics([weekly]),
+      'POST /api/questions': () => Response.json(answer),
+      'POST /api/dashboards/date-columns': () =>
+        Response.json({
+          columns: [
+            ...candidates,
+            { ...orderDate, column: 'ship_date', label: 'orders.ship_date' },
+          ],
+        }),
+    });
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Ask a question'), { target: { value: 'Q?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    await screen.findByRole('table', { name: 'Query result' });
+    const dialog = await openSaveDialog();
+    const select = within(dialog).getByLabelText('Date column');
+    await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(3));
+    expect(select).toHaveValue('');
   });
 });

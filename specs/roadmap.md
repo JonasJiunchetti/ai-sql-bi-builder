@@ -10,7 +10,7 @@
 | F005 | Chart the answer | M1 | High | F004 | done | [F005](features/005-chart-the-answer.md) |
 | F006 | Save and open dashboards | M2 | High | F003, F005 | done | [F006](features/006-save-and-open-dashboards.md) |
 | F007 | Arrange a dashboard | M2 | High | F006 | done | [F007](features/007-arrange-a-dashboard.md) |
-| F008 | Filter a dashboard by date | M2 | Medium | F006 | proposed | [F008](features/008-filter-a-dashboard-by-date.md) |
+| F008 | Filter a dashboard by date | M2 | Medium | F006 | done | [F008](features/008-filter-a-dashboard-by-date.md) |
 | F009 | End-to-end tests in CI | small feature | High | F002, F004, F006 | proposed | [F009](features/009-end-to-end-tests-in-ci.md) |
 
 Shared technical decisions: [architecture](../docs/architecture.md).

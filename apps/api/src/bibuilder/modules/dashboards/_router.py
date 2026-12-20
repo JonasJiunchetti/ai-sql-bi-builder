@@ -9,11 +9,15 @@ from bibuilder.modules.dashboards._schemas import (
     ChartCreate,
     ChartOut,
     ChartRun,
+    ChartRunRequest,
     DashboardCreate,
     DashboardDetail,
     DashboardList,
     DashboardOut,
     DashboardRename,
+    DateColumnCandidates,
+    DateColumnsRequest,
+    DateColumnUpdate,
     LayoutUpdate,
 )
 
@@ -30,6 +34,12 @@ async def list_dashboards(session: Session) -> DashboardList:
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_dashboard(data: DashboardCreate, session: Session) -> DashboardOut:
     return await _service.create(session, data)
+
+
+@router.post("/date-columns")
+async def date_columns(data: DateColumnsRequest, session: Session) -> DateColumnCandidates:
+    """The date and timestamp columns of the tables a SQL reads. Only SQL the guard accepts."""
+    return await _service.date_columns(session, data)
 
 
 @router.get("/{dashboard_id}")
@@ -59,9 +69,19 @@ async def remove_chart(dashboard_id: int, chart_id: int, session: Session) -> No
     await _service.remove_chart(session, dashboard_id, chart_id)
 
 
+@router.patch("/{dashboard_id}/charts/{chart_id}")
+async def update_chart(
+    dashboard_id: int, chart_id: int, data: DateColumnUpdate, session: Session
+) -> ChartOut:
+    """Changes or removes the chart's date column."""
+    return await _service.set_date_column(session, dashboard_id, chart_id, data.date_column)
+
+
 @router.post("/{dashboard_id}/charts/{chart_id}/run")
-async def run_chart(dashboard_id: int, chart_id: int, session: Session) -> ChartRun:
-    return await _service.run_chart(session, dashboard_id, chart_id)
+async def run_chart(
+    dashboard_id: int, chart_id: int, session: Session, data: ChartRunRequest | None = None
+) -> ChartRun:
+    return await _service.run_chart(session, dashboard_id, chart_id, data or ChartRunRequest())
 
 
 @router.put("/{dashboard_id}/layout")

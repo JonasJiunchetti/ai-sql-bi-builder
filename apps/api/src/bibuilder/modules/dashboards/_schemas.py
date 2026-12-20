@@ -1,7 +1,16 @@
-from datetime import datetime
-from typing import Annotated
+import re
+from datetime import date, datetime
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictInt,
+    StringConstraints,
+    model_validator,
+)
 
 from bibuilder.modules.charts import ChartSpec, ChartType
 from bibuilder.modules.connections import QueryResult
@@ -11,6 +20,50 @@ MAX_CHARTS = 24
 _Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 _Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 _Sql = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)]
+
+
+_Identifier = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _iso_date(value: Any) -> Any:
+    """Only YYYY-MM-DD text: no timestamps, no numbers."""
+    if not isinstance(value, str) or not _ISO_DATE.fullmatch(value):
+        raise ValueError("must be a date written YYYY-MM-DD")
+    return value
+
+
+IsoDate = Annotated[date, BeforeValidator(_iso_date)]
+
+
+class DateColumn(BaseModel):
+    """A date or timestamp column of a table the chart's SQL reads."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    schema_name: _Identifier = Field(alias="schema")
+    table: _Identifier
+    column: _Identifier
+
+
+class DateColumnCandidate(DateColumn):
+    label: str
+    """table.column, or schema.table.column when the schema is not public or the name is
+    ambiguous among the candidates."""
+
+
+class DateColumnCandidates(BaseModel):
+    columns: list[DateColumnCandidate]
+
+
+class DateColumnsRequest(BaseModel):
+    connection_id: int
+    sql: _Sql
+
+
+class DateColumnUpdate(BaseModel):
+    date_column: DateColumn | None
+    """Null removes the date filter."""
 
 
 class DashboardCreate(BaseModel):
@@ -43,6 +96,8 @@ class ChartCreate(BaseModel):
     """As the user ran it, before the guard rewrote it. Guarded again on every run."""
     chart_spec: ChartSpec | None
     """With the chart type shown when it was saved. Null saves a table."""
+    date_column: DateColumn | None = None
+    """Checked against the connection's schema. Null: no date filter."""
 
 
 class ChartOut(BaseModel):
@@ -52,6 +107,7 @@ class ChartOut(BaseModel):
     title: str
     sql: str
     chart_spec: ChartSpec | None
+    date_column: DateColumn | None
     x: int
     y: int
     w: int
@@ -87,6 +143,21 @@ class ExecutionError(BaseModel):
     message: str
 
 
+class ChartRunRequest(BaseModel):
+    """Both ends are whole dates and both are included. Either may be left out."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    from_date: IsoDate | None = Field(default=None, alias="from")
+    to_date: IsoDate | None = Field(default=None, alias="to")
+
+    @model_validator(mode="after")
+    def _ordered(self) -> ChartRunRequest:
+        if self.from_date and self.to_date and self.from_date > self.to_date:
+            raise ValueError("from must not be after to")
+        return self
+
+
 class ChartRun(BaseModel):
     """The same fields `POST /questions` uses for its result."""
 
@@ -96,3 +167,7 @@ class ChartRun(BaseModel):
     chart: ChartSpec | None = None
     """The saved spec, checked against this result. Null when it is a table or no longer fits."""
     chart_note: str | None = None
+    date_filter: Literal["applied", "not_applicable"] | None = None
+    """Null when no range was asked for. "not_applicable": the tile ran unfiltered."""
+    filtered_sql: str | None = None
+    """The SQL that ran, with the date condition, when date_filter is "applied"."""
