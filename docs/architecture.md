@@ -2,7 +2,7 @@
 
 Decisions that several features share and that [foundations](foundations.md) does not already cover. Stack, containers, network, conventions and capabilities live there and are not repeated here.
 
-Tags: **Observed** (already in the repo), **Proposed** (new in the M1 plan, approved together with it), **Proposed (M2)** (new in the M2 plan, awaiting approval).
+Tags: **Observed** (already in the repo), **Proposed** (new in the M1 plan, approved together with it), **Proposed (M2)** (new in the M2 plan, awaiting approval), and likewise **Proposed (M3)** and **Proposed (M4)**.
 
 ## Observed conventions
 
@@ -100,6 +100,22 @@ The data rule becomes "connections, dashboards, users, sessions and shares". The
 - **User-leaving hook.** `dashboards` depends on `accounts`, so `accounts` cannot import it. As with the connection usage hook (M2), `accounts` exposes a register function for "user is leaving" handlers, and `create_app()` registers the `dashboards` one, which moves the dashboards to the receiver the admin chose. The whole delete is one transaction.
 - **Error codes added:** `not_signed_in`, `wrong_credentials` (401), `password_change_required`, `forbidden`, `bad_origin` (403), `user_not_found` (404), `email_taken`, `receiver_required`, `not_allowed` (409), `wrong_password`, `same_password`, `invalid_receiver`, `unknown_users` (422), `account_locked` (429).
 - **Tests sign in.** API tests get a `client_as(role)` fixture; e2e journeys sign in through `/api/auth/login` with an admin that `bin/dev e2e` creates.
+
+## Runtime settings (Proposed (M4))
+
+Foundations Part B ("Runtime settings", "Encryption key list") holds the locked choices; this section adds how the modules share them. The data rule becomes "connections, dashboards, users, sessions, shares and runtime settings".
+
+| Module (api) | Responsibility | Uses |
+|---|---|---|
+| `core` (extended) | `crypto.py` (MultiFernet from `ENCRYPTION_KEYS`); the log filter that masks secret values | none |
+| `settings` (new) | `settings`, `settings_audit` and version tables; service with the read order database, `.env`, default; `RuntimeSettings` and its request dependency; the admin router | `accounts`, `llm` |
+| `llm` (extended) | Builds the provider chain from `RuntimeSettings`; a connectivity check for the Settings page | none |
+| `connections`, `dashboards`, `questions` (extended) | Read the query limits and the tier from `RuntimeSettings` | `settings` |
+
+- **One version check per request.** The `RuntimeSettings` dependency reads the single-row version counter; when it changed, it rebuilds the cached `RuntimeSettings` and provider chain under a lock. Writes bump the counter in their own transaction, so every worker sees a change on its next request.
+- **Bootstrap stays in `get_settings()`.** Database, `APP_ENV`, encryption keys, sessions and e2e values are read from the environment only; a test fails if a module reads a runtime key through `get_settings()`.
+- **Secrets are write-only.** Responses carry a mask and `is_set`; the audit table records key, action, user and time only.
+- **Error codes added:** `setting_unknown` (404), `setting_invalid`, `provider_check_failed` (422).
 
 ## To validate
 
