@@ -1,7 +1,7 @@
 # F013: Share Dashboards
 
 ## Status
-proposed
+done. Evidence: [F013](../evidence/F013/README.md)
 
 ## Source
 Milestone M3 in [`../product.md`](../product.md) ("executives open saved dashboards") and its Decisions: dashboards shared with specific people as well as the whole company.

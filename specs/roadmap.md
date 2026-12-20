@@ -15,6 +15,6 @@
 | F010 | Sign in | M3 | High | F006, F009 | done | [F010](features/010-sign-in.md) |
 | F011 | Manage users | M3 | High | F010 | done | [F011](features/011-manage-users.md) |
 | F012 | Roles and permissions | M3 | High | F010, F011 | done | [F012](features/012-roles-and-permissions.md) |
-| F013 | Share dashboards | M3 | High | F010, F012 | proposed | [F013](features/013-share-dashboards.md) |
+| F013 | Share dashboards | M3 | High | F010, F012 | done | [F013](features/013-share-dashboards.md) |
 
 Shared technical decisions: [architecture](../docs/architecture.md).
