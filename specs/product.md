@@ -40,7 +40,7 @@ We'll know we're right when **a contact uses a saved dashboard in their weekly o
 |---|---|---|---|---|
 | M1 | Ask and see | A user connects a read-only Postgres database, asks a question in plain language, and sees the SQL, a result table and a chart | complete | F001, F002, F003, F004, F005 |
 | M2 | Save and reuse | A user saves charts into a dashboard template that reruns on current data whenever it's opened | complete | F006, F007, F008 |
-| M3 | Accounts and access | Executives and employees sign in with their own account, and their role decides what they can do: view saved dashboards, create dashboards, and so on. Executives open dashboards without building anything | pending | — |
+| M3 | Accounts and access | Executives and employees sign in with their own account, and their role decides what they can do: viewers open the dashboards shared with them, builders also ask questions and create and share dashboards, admins also manage connections and users. Executives open dashboards without building anything | pending | — |
 | M4 | Learn from approval | Users approve or reject generated charts and dashboards, and later output follows the company's preferences | pending | — |
 
 ## Open Questions
@@ -48,8 +48,15 @@ We'll know we're right when **a contact uses a saved dashboard in their weekly o
 - [ ] Are other databases (SQL Server, MySQL) needed? Postgres comes first. Decide per client.
 - [ ] Can a client's schema and sample rows be sent to an external AI provider? Depends on the client. Ask before connecting real data.
 - [ ] What does "follows the company's preferences" mean in M4 (chart types, colors, metric definitions, wording)? Validate with contacts before planning M4.
-- [ ] Accounts plan for M3: which roles exist (for example executive and employee), and what each may do: view dashboards, create and edit dashboards, ask questions, run SQL, manage connections, manage users. Review before planning M3.
-- [ ] What makes an account an active user in M3 (for example signed in, or opened a dashboard, in the last 30 days)? It could also measure repeat use.
+- [ ] M3: when an admin deletes a user for good, what happens to the dashboards that user built (deleted with them, or handed to another builder)?
+
+## Decisions
+- **M3 accounts plan** (owner, 2026-12-20):
+  - Three roles. **Viewer**: opens the dashboards shared with them and changes their date range, nothing else. **Builder**: everything a viewer does, plus asking questions, running SQL, and creating, editing and sharing dashboards. **Admin**: everything a builder does, plus managing connections and users.
+  - A dashboard can be shared with specific people, not only with the whole company.
+  - Single tenant: one company per installation.
+  - Accounts are the app's own (sign-in with the app's own credentials), not Google or Microsoft sign-in, for now.
+  - No tracking of inactive users. An admin can delete a user for good (hard delete), not only disable them.
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
