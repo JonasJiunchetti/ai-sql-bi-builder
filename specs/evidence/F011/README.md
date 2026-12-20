@@ -18,7 +18,7 @@ Other checks:
 
 ## How this was checked
 
-Checked on 2026-12-20 against commit `63b1208`, in a cloud session, not on the owner's machine.
+Checked on 2026-12-20 against commit `c942555`, in a cloud session, not on the owner's machine.
 - **How the stack ran.** The dev stack was still running from the F010 check, with the admin Ana Admin and the pre-M3 dashboard.
 - **How the checks were driven.** Scripted headless Chromium (Playwright) at `http://localhost:8080`. Some steps called `/api` with a signed-in browser context, for example the builders creating dashboards and the 403 checks.
 - **Not on this stack yet.** Role checks on the other routes are F012, so the builders here could create dashboards even before F012.

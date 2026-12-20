@@ -17,7 +17,7 @@ Other checks:
 
 ## How this was checked
 
-Checked on 2026-12-20 against commit `0b54cb2`, in a cloud session, not on the owner's machine.
+Checked on 2026-12-20 against commit `f3b190f`, in a cloud session, not on the owner's machine.
 - **How the stack ran.** The dev stack was still running from the F011 check: Ana Admin, Vera Viewer, Bia Builder, and the pre-M3 dashboard owned by Ana. Bia created "Bia orders" for this check through `/api`.
 - **How the checks were driven.** Scripted headless Chromium (Playwright) at `http://localhost:8080`. The 403 checks and the dashboard set-up called `/api` with a signed-in browser context.
 - **Same limits as [F010](../F010/README.md#how-this-was-checked).**

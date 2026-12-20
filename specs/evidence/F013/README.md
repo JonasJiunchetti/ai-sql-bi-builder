@@ -19,7 +19,7 @@ Other checks:
 
 ## How this was checked
 
-Checked on 2026-12-20 against commit `bc2ee27`, in a cloud session, not on the owner's machine.
+Checked on 2026-12-20 against commit `56d20c0`, in a cloud session, not on the owner's machine.
 - **How the stack ran.** The dev stack was still running from the F012 check and was migrated to 0006 with `bin/dev migrate`. It had Ana Admin, Vera Viewer, Victor Viewer, Beto (a viewer since F011), Bia Builder, and five dashboards.
 - **How the checks were driven.** Scripted headless Chromium (Playwright) at `http://localhost:8080`. Sharing went through the Share dialog. The 403 and 404 checks, and Hugo's set-up, called `/api` with a signed-in browser context.
 - **Same limits as [F010](../F010/README.md#how-this-was-checked).**
