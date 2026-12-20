@@ -11,7 +11,7 @@ A user keeps a chart they got from a question or from hand-written SQL by saving
 
 ## Scope
 - Included: dashboards on one connection, saving a chart from a result, the dashboards list, opening a dashboard (every chart reruns), refresh, renaming and deleting a dashboard, removing a chart, deleting a connection that dashboards use (normal and forced).
-- Excluded: drag, resize, and changing a tile's title or chart type (F007); the date filter (F008); sharing, logins and viewer access (M3); approval of charts (M4); exporting; scheduled refresh; storing results.
+- Excluded: drag, resize, and changing a tile's title or chart type (F007); the date filter (F008); sharing, logins and viewer access (M3); approval of charts (M5); exporting; scheduled refresh; storing results.
 
 ## Requirements
 - FR-1: After a query runs successfully, in the answer panel or the SQL runner, the user can choose "Save to dashboard". This works whether the SQL came from the AI, from the AI and then edited, or was written by hand.

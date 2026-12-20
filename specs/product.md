@@ -41,13 +41,15 @@ We'll know we're right when **a contact uses a saved dashboard in their weekly o
 | M1 | Ask and see | A user connects a read-only Postgres database, asks a question in plain language, and sees the SQL, a result table and a chart | complete | F001, F002, F003, F004, F005 |
 | M2 | Save and reuse | A user saves charts into a dashboard template that reruns on current data whenever it's opened | complete | F006, F007, F008 |
 | M3 | Accounts and access | Executives and employees sign in with their own account, and their role decides what they can do: viewers open the dashboards shared with them, builders also ask questions and create and share dashboards, admins also manage connections and users. Executives open dashboards without building anything | complete | F010, F011, F012, F013 |
-| M4 | Learn from approval | Users approve or reject generated charts and dashboards, and later output follows the company's preferences | pending | — |
+| M4 | Admin-managed settings | An admin changes the app's runtime settings (AI provider, model and API keys, query limits) from a settings screen, tests them before saving, and the change takes effect without a redeploy or editing `.env`. `.env` keeps only bootstrap values. Brief: [M4 brief](briefs/M4-admin-managed-settings.md) | pending | — |
+| M5 | Learn from approval | Users approve or reject generated charts and dashboards, and later output follows the company's preferences | pending | — |
 
 ## Open Questions
 - [ ] Which sample datasets best mirror the contacts' business (sales, production)? Pick them before the first demo.
 - [ ] Are other databases (SQL Server, MySQL) needed? Postgres comes first. Decide per client.
 - [ ] Can a client's schema and sample rows be sent to an external AI provider? Depends on the client. Ask before connecting real data.
-- [ ] What does "follows the company's preferences" mean in M4 (chart types, colors, metric definitions, wording)? Validate with contacts before planning M4.
+- [ ] What does "follows the company's preferences" mean in M5 (chart types, colors, metric definitions, wording)? Validate with contacts before planning M5.
+- [ ] M4: user database connections already live in the app database and are managed by admins (M1, M3). Does the "target database connection" in the M4 brief mean those connections, or a separate default one? Decide at `/plan-dev M4`.
 
 ## Decisions
 - **M3 accounts plan** (owner, 2026-12-20):
