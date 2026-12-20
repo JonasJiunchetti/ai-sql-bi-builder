@@ -49,6 +49,8 @@ const weekly: Dashboard = {
   chart_count: 1,
   owner_id: 1,
   owner_name: 'Test admin',
+  shared_with_everyone: false,
+  shared_with_you: false,
   created_at: '2026-12-15T10:00:00Z',
   updated_at: '2026-12-15T10:00:00Z',
 };
@@ -211,8 +213,8 @@ describe('the dashboards', () => {
       'href',
       '/dashboards/3',
     );
-    expect(screen.getByText('On Sales · 1 chart')).toBeInTheDocument();
-    expect(screen.getByText('On Sales · 2 charts')).toBeInTheDocument();
+    expect(screen.getByText('On Sales · 1 chart · By Test admin')).toBeInTheDocument();
+    expect(screen.getByText('On Sales · 2 charts · By Test admin')).toBeInTheDocument();
   });
 
   it('runs every tile on its own, a failure stays in its tile, and Refresh runs them again', async () => {

@@ -48,6 +48,8 @@ MINIMUM_ROLE: dict[tuple[str, str], str] = {
     ("PATCH", "/api/dashboards/{dashboard_id}/charts/{chart_id}"): "builder",
     ("POST", "/api/dashboards/{dashboard_id}/charts/{chart_id}/run"): "viewer",
     ("PUT", "/api/dashboards/{dashboard_id}/layout"): "builder",
+    ("GET", "/api/dashboards/{dashboard_id}/shares"): "builder",
+    ("PUT", "/api/dashboards/{dashboard_id}/shares"): "builder",
 }
 """Every route of the API and the least it needs. Dashboard edits also need the owner or an
 admin (tested below)."""
@@ -132,6 +134,12 @@ async def test_a_viewer_opens_a_dashboard_and_runs_its_tiles_with_a_date_range(
         )
     ).json()
     async with client_as("viewer") as viewer:
+        viewer_id = (await viewer.get("/api/auth/me")).json()["id"]
+        shared = await client.put(
+            f"/api/dashboards/{dashboard['id']}/shares",
+            json={"everyone": False, "user_ids": [viewer_id]},
+        )
+        assert shared.status_code == 200, shared.text
         listed = (await viewer.get("/api/dashboards")).json()["dashboards"]
         opened = await viewer.get(f"/api/dashboards/{dashboard['id']}")
         run = await viewer.post(
@@ -158,6 +166,8 @@ async def test_only_the_owner_or_an_admin_edits_a_dashboard(
         assert created.status_code == 201, created.text
         dashboard_id = created.json()["id"]
         layout: dict[str, list[object]] = {"charts": []}
+        everyone = {"everyone": True, "user_ids": []}
+        assert (await owner.put(f"/api/dashboards/{dashboard_id}/shares", json=everyone)).is_success
 
         refused = [
             await other.put(f"/api/dashboards/{dashboard_id}/layout", json=layout),
@@ -174,7 +184,7 @@ async def test_only_the_owner_or_an_admin_edits_a_dashboard(
                 "code": "forbidden",
                 "message": "Only the owner of this dashboard or an admin can change it.",
             }
-        # The other builder still opens it.
+        # The other builder still opens it, being shared with everyone (F013).
         assert (await other.get(f"/api/dashboards/{dashboard_id}")).status_code == 200
 
         assert (await owner.put(f"/api/dashboards/{dashboard_id}/layout", json=layout)).is_success

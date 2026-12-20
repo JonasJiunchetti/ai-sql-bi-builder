@@ -36,6 +36,7 @@ import {
 import { canEditDashboard } from '../auth/can.ts';
 import { useSignedInUser } from '../auth/useMe.ts';
 import { ChartTile, DRAG_HANDLE } from './ChartTile.tsx';
+import { ShareDialog } from './ShareDialog.tsx';
 import { rangeFromParams } from './dateRange.ts';
 import { DateRangeControl } from './DateRangeControl.tsx';
 import {
@@ -204,6 +205,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
                 Edit layout
               </Button>
             )}
+            {editable && <ShareDialog dashboard={dashboard} />}
             {editable && <RenameDashboard dashboard={dashboard} />}
             {editable && <DeleteDashboard dashboard={dashboard} />}
           </>

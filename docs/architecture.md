@@ -98,7 +98,7 @@ The data rule becomes "connections, dashboards, users, sessions and shares". The
 - **Signed in by default.** `create_app()` adds the session dependency to every router; only `GET /api/health` and `POST /api/auth/login` are open. A test lists every route with its minimum role and fails on any route that declares none.
 - **Invisible is not found.** A dashboard a user cannot see answers 404, like one that does not exist, so ids reveal nothing.
 - **User-leaving hook.** `dashboards` depends on `accounts`, so `accounts` cannot import it. As with the connection usage hook (M2), `accounts` exposes a register function for "user is leaving" handlers, and `create_app()` registers the `dashboards` one, which moves the dashboards to the receiver the admin chose. The whole delete is one transaction.
-- **Error codes added:** `not_signed_in`, `wrong_credentials` (401), `password_change_required`, `forbidden`, `bad_origin` (403), `wrong_password`, `same_password` (422), `email_taken` (409), `account_locked` (429).
+- **Error codes added:** `not_signed_in`, `wrong_credentials` (401), `password_change_required`, `forbidden`, `bad_origin` (403), `user_not_found` (404), `email_taken`, `receiver_required`, `not_allowed` (409), `wrong_password`, `same_password`, `invalid_receiver`, `unknown_users` (422), `account_locked` (429).
 - **Tests sign in.** API tests get a `client_as(role)` fixture; e2e journeys sign in through `/api/auth/login` with an admin that `bin/dev e2e` creates.
 
 ## To validate

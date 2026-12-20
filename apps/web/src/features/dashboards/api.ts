@@ -11,6 +11,10 @@ export interface Dashboard {
   /** Null only for a dashboard saved before sign-in existed, not yet given to an admin. */
   owner_id: number | null;
   owner_name: string | null;
+  /** Everyone in the company sees it (F013). */
+  shared_with_everyone: boolean;
+  /** The user sees it because it is shared with them by name, not as owner or admin. */
+  shared_with_you: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -127,5 +131,24 @@ export const listDateColumns = (connectionId: number, sql: string, signal?: Abor
     { connection_id: connectionId, sql },
     { signal },
   ).then((body) => body.columns);
+/** Someone a dashboard can be shared with: `GET /api/users/directory` (builders and admins). */
+export interface Person {
+  id: number;
+  name: string;
+  email: string;
+  role: 'viewer' | 'builder' | 'admin';
+}
+
+export interface Shares {
+  everyone: boolean;
+  users: Omit<Person, 'role'>[];
+}
+
+export const listPeople = () =>
+  getJson<{ users: Person[] }>('/users/directory').then((body) => body.users);
+export const getShares = (dashboardId: number) =>
+  getJson<Shares>(`/dashboards/${dashboardId}/shares`);
+export const setShares = (dashboardId: number, everyone: boolean, userIds: number[]) =>
+  putJson<Shares>(`/dashboards/${dashboardId}/shares`, { everyone, user_ids: userIds });
 export const saveLayout = (dashboardId: number, charts: TileUpdate[]) =>
   putJson<DashboardDetail>(`/dashboards/${dashboardId}/layout`, { charts });

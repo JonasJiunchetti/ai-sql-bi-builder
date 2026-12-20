@@ -20,33 +20,36 @@ from bibuilder.modules.dashboards._schemas import (
     DateColumnsRequest,
     DateColumnUpdate,
     LayoutUpdate,
+    Shares,
+    SharesUpdate,
 )
 
 router = APIRouter(prefix="/dashboards", tags=["dashboards"])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
-# Viewers open dashboards and run their charts; building and editing needs a builder (F012).
-Viewer = Depends(require_role("viewer", "open dashboards"))
+# Viewers open dashboards they can see and run their charts (F012, F013); building needs a
+# builder, and changing a dashboard needs its owner or an admin.
+ViewerUser = Annotated[User, Depends(require_role("viewer", "open dashboards"))]
 Builder = Annotated[User, Depends(require_role("builder", "create or change dashboards"))]
 
 
 async def _editor(dashboard_id: int, session: Session, user: Builder) -> User:
-    """The owner of the dashboard, or an admin."""
+    """The owner of the dashboard, or an admin. A dashboard the user cannot see is a 404."""
     await _service.check_can_edit(session, dashboard_id, user)
     return user
 
 
-Editor = Depends(_editor)
+Editor = Annotated[User, Depends(_editor)]
 
 
-@router.get("", dependencies=[Viewer])
-async def list_dashboards(session: Session) -> DashboardList:
-    return await _service.list_all(session)
+@router.get("")
+async def list_dashboards(session: Session, user: ViewerUser) -> DashboardList:
+    return await _service.list_all(session, user)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_dashboard(data: DashboardCreate, session: Session, user: Builder) -> DashboardOut:
-    return await _service.create(session, data, owner_id=user.id)
+    return await _service.create(session, data, owner=user)
 
 
 @router.post("/date-columns", dependencies=[Depends(require_role("builder", "save charts"))])
@@ -55,53 +58,68 @@ async def date_columns(data: DateColumnsRequest, session: Session) -> DateColumn
     return await _service.date_columns(session, data)
 
 
-@router.get("/{dashboard_id}", dependencies=[Viewer])
-async def get_dashboard(dashboard_id: int, session: Session) -> DashboardDetail:
-    return await _service.detail(session, dashboard_id)
+@router.get("/{dashboard_id}")
+async def get_dashboard(dashboard_id: int, session: Session, user: ViewerUser) -> DashboardDetail:
+    return await _service.detail(session, dashboard_id, user)
 
 
-@router.patch("/{dashboard_id}", dependencies=[Editor])
+@router.patch("/{dashboard_id}")
 async def rename_dashboard(
-    dashboard_id: int, data: DashboardRename, session: Session
+    dashboard_id: int, data: DashboardRename, session: Session, user: Editor
 ) -> DashboardOut:
-    return await _service.rename(session, dashboard_id, data.name)
+    return await _service.rename(session, dashboard_id, data.name, user)
 
 
-@router.delete("/{dashboard_id}", dependencies=[Editor], status_code=status.HTTP_204_NO_CONTENT)
-async def delete_dashboard(dashboard_id: int, session: Session) -> None:
+@router.delete("/{dashboard_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_dashboard(dashboard_id: int, session: Session, _: Editor) -> None:
     await _service.delete(session, dashboard_id)
 
 
-@router.post("/{dashboard_id}/charts", dependencies=[Editor], status_code=status.HTTP_201_CREATED)
-async def add_chart(dashboard_id: int, data: ChartCreate, session: Session) -> ChartOut:
+@router.post("/{dashboard_id}/charts", status_code=status.HTTP_201_CREATED)
+async def add_chart(dashboard_id: int, data: ChartCreate, session: Session, _: Editor) -> ChartOut:
     return await _service.add_chart(session, dashboard_id, data)
 
 
-@router.delete(
-    "/{dashboard_id}/charts/{chart_id}",
-    dependencies=[Editor],
-    status_code=status.HTTP_204_NO_CONTENT,
-)
-async def remove_chart(dashboard_id: int, chart_id: int, session: Session) -> None:
+@router.delete("/{dashboard_id}/charts/{chart_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_chart(dashboard_id: int, chart_id: int, session: Session, _: Editor) -> None:
     await _service.remove_chart(session, dashboard_id, chart_id)
 
 
-@router.patch("/{dashboard_id}/charts/{chart_id}", dependencies=[Editor])
+@router.patch("/{dashboard_id}/charts/{chart_id}")
 async def update_chart(
-    dashboard_id: int, chart_id: int, data: DateColumnUpdate, session: Session
+    dashboard_id: int, chart_id: int, data: DateColumnUpdate, session: Session, _: Editor
 ) -> ChartOut:
     """Changes or removes the chart's date column."""
     return await _service.set_date_column(session, dashboard_id, chart_id, data.date_column)
 
 
-@router.post("/{dashboard_id}/charts/{chart_id}/run", dependencies=[Viewer])
+@router.post("/{dashboard_id}/charts/{chart_id}/run")
 async def run_chart(
-    dashboard_id: int, chart_id: int, session: Session, data: ChartRunRequest | None = None
+    dashboard_id: int,
+    chart_id: int,
+    session: Session,
+    user: ViewerUser,
+    data: ChartRunRequest | None = None,
 ) -> ChartRun:
-    return await _service.run_chart(session, dashboard_id, chart_id, data or ChartRunRequest())
+    return await _service.run_chart(
+        session, dashboard_id, chart_id, data or ChartRunRequest(), user
+    )
 
 
-@router.put("/{dashboard_id}/layout", dependencies=[Editor])
-async def save_layout(dashboard_id: int, data: LayoutUpdate, session: Session) -> DashboardDetail:
+@router.put("/{dashboard_id}/layout")
+async def save_layout(
+    dashboard_id: int, data: LayoutUpdate, session: Session, user: Editor
+) -> DashboardDetail:
     """Positions, titles and chart types of every chart, saved together or not at all."""
-    return await _service.save_layout(session, dashboard_id, data)
+    return await _service.save_layout(session, dashboard_id, data, user)
+
+
+@router.get("/{dashboard_id}/shares")
+async def get_shares(dashboard_id: int, session: Session, _: Editor) -> Shares:
+    return await _service.shares(session, dashboard_id)
+
+
+@router.put("/{dashboard_id}/shares")
+async def set_shares(dashboard_id: int, data: SharesUpdate, session: Session, _: Editor) -> Shares:
+    """Everyone in the company, and named users. Shares give view access only (F013)."""
+    return await _service.set_shares(session, dashboard_id, data)

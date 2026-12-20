@@ -40,6 +40,8 @@ const dashboard = (id: number, name: string, owner: User) => ({
   chart_count: 1,
   owner_id: owner.id,
   owner_name: owner.name,
+  shared_with_everyone: false,
+  shared_with_you: false,
   created_at: '2026-12-20T10:00:00Z',
   updated_at: '2026-12-20T10:00:00Z',
 });

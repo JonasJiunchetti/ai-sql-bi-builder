@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { createSampleConnection, signInThroughPage, SIGNED_OUT, uniqueName } from './helpers'
 
-test('a viewer opens a dashboard, sets a date range and sees no edit controls', async ({
+test('a viewer opens a dashboard shared with them, sets a date range and sees no edit controls', async ({
   request,
   browser,
 }, testInfo) => {
@@ -31,6 +31,11 @@ test('a viewer opens a dashboard, sets a date range and sees no edit controls', 
     data: { name: viewer.name, email: viewer.email, role: 'viewer', temporary_password: temporary },
   })
   expect(user.ok(), await user.text()).toBe(true)
+  const { id: viewerId } = (await user.json()) as { id: number }
+  const shared = await request.put(`/api/dashboards/${dashboardId}/shares`, {
+    data: { everyone: false, user_ids: [viewerId] },
+  })
+  expect(shared.ok(), await shared.text()).toBe(true)
 
   // The viewer signs in and chooses their own password.
   const context = await browser.newContext({ storageState: SIGNED_OUT })
