@@ -14,13 +14,16 @@ Only **Docker** (Engine + Compose v2) and **bash**. Python, uv, Node and npm run
 cp .env.example .env
 bin/dev up
 bin/dev migrate
+bin/dev create-admin
 ```
+
+`bin/dev create-admin` asks for the first admin's email, name and password (12 to 128 characters, typed twice without echo). Everyone signs in with their own account; admins add the other users in the app. Run it once: it refuses when an admin exists. Dashboards saved before sign-in existed are given to this admin.
 
 Create `CONNECTION_ENCRYPTION_KEY` with the command shown in `.env`, paste it there and run `bin/dev up` again. Without it the app runs but cannot save connections.
 
 To ask questions in plain language, set `GROQ_API_KEY` and, for the fallback, `GEMINI_API_KEY`. Both have free tiers. With `LLM_TIER=free` the app only answers questions about connections marked as sample data, because free tiers may keep what they receive. Writing SQL works without any key.
 
-Open <http://localhost:8080> (the React app: add the sample database or your own read-only Postgres connection, then ask questions or run SELECT queries on it) and <http://localhost:8080/api/health> (API + database check). API docs: <http://localhost:8080/api/docs>.
+Open <http://localhost:8080> (the React app: add the sample database or your own read-only Postgres connection, then ask questions or run SELECT queries on it) and <http://localhost:8080/api/health> (API + database check). API docs (signed in): <http://localhost:8080/api/docs>.
 
 The demo data is not in the repository: see [`infra/sampledb/README.md`](infra/sampledb/README.md).
 
@@ -43,11 +46,12 @@ If port 8080 or 5432 is busy on your machine, change `APP_PORT` / `DB_PORT` in `
 | `bin/dev fmt [api\|web]` | ruff format + fix / prettier write |
 | `bin/dev typecheck [api\|web]` | mypy --strict / tsc --noEmit |
 | `bin/dev migrate [args]` | Alembic (default `upgrade head`) |
+| `bin/dev create-admin` | Create the first admin (refuses when one exists) |
 | `bin/dev psql [args]` | psql against the dev database |
 | `bin/dev uv <args>` | uv inside the api container (e.g. `bin/dev uv add httpx`) |
 | `bin/dev npm <args>` | npm inside the web container (e.g. `bin/dev npm install zod`) |
 | `bin/dev e2e [playwright args]` | Run the Playwright end-to-end tests in a throwaway stack (see below) |
-| `bin/dev ci-env` | Create `.env` from `.env.example` with throwaway secrets and the fake LLM (refuses if `.env` exists) |
+| `bin/dev ci-env` | Create `.env` from `.env.example` with throwaway secrets, the e2e admin's password and the fake LLM (refuses if `.env` exists) |
 | `bin/dev reset-db` | Drop the database volume (asks for confirmation) |
 | `bin/dev reset-sampledb` | Reload the sample database (asks for confirmation) |
 
@@ -55,7 +59,7 @@ Without a service argument, `test`, `lint`, `fmt` and `typecheck` run for both a
 
 ## End-to-end tests and CI
 
-`bin/dev e2e` runs the Playwright tests (`e2e/`, Chromium) against a separate compose project, `ai-sql-bi-builder-e2e`, with its own volumes, the proxy on `127.0.0.1:${E2E_PORT:-8081}`, `APP_ENV=test` and the fake LLM (`LLM_PROVIDER=fake`, no real model is called). It builds and starts that stack, migrates, runs the tests in a Playwright container, then removes the project's containers and volumes even when tests fail, and exits with Playwright's code. The dev stack is not touched. Extra arguments go to Playwright, e.g. `bin/dev e2e tests/smoke.spec.ts`. The HTML report and traces of failures are left in `e2e/playwright-report/` and `e2e/test-results/`.
+`bin/dev e2e` runs the Playwright tests (`e2e/`, Chromium) against a separate compose project, `ai-sql-bi-builder-e2e`, with its own volumes, the proxy on `127.0.0.1:${E2E_PORT:-8081}`, `APP_ENV=test` and the fake LLM (`LLM_PROVIDER=fake`, no real model is called). It builds and starts that stack, migrates, creates a throwaway admin for that stack only (`E2E_ADMIN_EMAIL`, and `E2E_ADMIN_PASSWORD` from `.env` or made up for the run), runs the tests (each journey signs in through `/api/auth/login`) in a Playwright container, then removes the project's containers and volumes even when tests fail, and exits with Playwright's code. The dev stack is not touched. Extra arguments go to Playwright, e.g. `bin/dev e2e tests/smoke.spec.ts`. The HTML report and traces of failures are left in `e2e/playwright-report/` and `e2e/test-results/`.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`: job `checks` (`bin/dev lint`, `typecheck`, `test`) and job `e2e` (`bin/dev e2e`, uploading the report when it fails). Both start with `bin/dev ci-env`; no secrets or LLM keys are used.
 

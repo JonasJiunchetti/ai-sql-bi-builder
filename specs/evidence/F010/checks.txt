@@ -1,0 +1,50 @@
+## No session: pages lead to sign-in, /api answers 401
+GET /dashboards/1 -> http://localhost:8080/sign-in?next=%2Fdashboards%2F1
+GET /api/dashboards -> 401 {"detail":{"code":"not_signed_in","message":"Sign in to continue."}}
+GET /api/connections -> 401 {"detail":{"code":"not_signed_in","message":"Sign in to continue."}}
+GET /api/auth/me -> 401 {"detail":{"code":"not_signed_in","message":"Sign in to continue."}}
+GET /api/health -> 200 {"status":"ok","database":"ok"}
+POST /api/questions -> 401
+
+## Wrong password and unknown email: same message, similar time (5 tries each, ms)
+wrong -> 401 {"detail":{"code":"wrong_credentials","message":"Wrong email or password."}}
+unknown -> 401 {"detail":{"code":"wrong_credentials","message":"Wrong email or password."}}
+wrong-password times: 87, 69, 76, 72, 66  unknown-email times: 128, 83, 93, 68, 63
+
+## Sign in with the email in capitals: the asked-for page opens
+after sign-in -> http://localhost:8080/dashboards/1
+cookie: {"name":"bibuilder_session","httpOnly":true,"sameSite":"Lax","secure":false,"domain":"localhost","length":43,"expiresInDays":30}
+stored sessions (sha-256, 32 bytes): 1|32
+owner of Pre-M3 revenue: ana.admin@example.com
+
+## Origin check
+POST /api/dashboards with Origin http://evil.example -> 403 {"detail":{"code":"bad_origin","message":"This request came from another site and was refused."}}
+DELETE /api/dashboards/1 with Origin http://evil.example -> 403 {"detail":{"code":"bad_origin","message":"This request came from another site and was refused."}}
+dashboards before / after: 1 / 1
+POST /api/dashboards with Origin http://localhost:8080 -> 201
+
+## Sign out: the old cookie no longer works, even replayed
+GET /api/auth/me with the old cookie replayed -> 401 {"detail":{"code":"not_signed_in","message":"Sign in to continue."}}
+GET /api/dashboards with the old cookie replayed -> 401
+
+## Idle session
+login -> 200
+GET /api/auth/me -> 200
+sessions last used 7 days and 1 minute ago (SESSION_IDLE_DAYS=7)
+GET /api/auth/me -> 401 {"detail":{"code":"not_signed_in","message":"Sign in to continue."}}
+a session last used 6 days 23 hours ago: GET /api/auth/me -> 200
+
+## Temporary password: must choose a new one first
+added viewer 2 with must_change_password
+after sign-in -> http://localhost:8080/password
+GET /dashboards -> http://localhost:8080/password
+GET /api/dashboards -> 403 {"detail":{"code":"password_change_required","message":"Choose a new password before you continue."}}
+after the change -> http://localhost:8080/dashboards  must_change_password = f
+
+## Lockout: 10 wrong passwords, then the right one is refused for 15 minutes
+attempt 1 (wrong) -> 401 {"detail":{"code":"wrong_credentials","message":"Wrong email or password."}}
+attempt 10 (wrong) -> 401 {"detail":{"code":"wrong_credentials","message":"Wrong email or password."}}
+attempt 11 (right password) -> 429 {"detail":{"code":"account_locked","message":"Too many failed sign-ins for this account. Wait 15 minutes, then try again, or ask an admin to reset the password."}}
+locked_until - now: 00:14:59
+lock time moved to the past (15 minutes later)
+right password -> 200
