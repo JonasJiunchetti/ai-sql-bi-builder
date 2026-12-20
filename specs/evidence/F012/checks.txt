@@ -1,0 +1,52 @@
+users: Ana Admin=admin, Vera Viewer=viewer, Victor Viewer=viewer, Beto Builder=viewer, Bia Builder=builder
+## A viewer cannot run SQL or ask, and nothing runs
+POST /api/connections/1/query (select pg_sleep(3)) -> 403 {"detail":{"code":"forbidden","message":"Your role (viewer) cannot open connections or run SQL. Ask an admin if you need to."}} in 19 ms
+POST /api/questions -> 403 {"detail":{"code":"forbidden","message":"Your role (viewer) cannot ask questions. Ask an admin if you need to."}} in 11 ms
+sampledb sessions running pg_sleep: 0
+
+## A builder makes a dashboard with a date-filtered tile
+Bia creates "Bia orders" -> 201
+Bia saves "Orders" -> 201
+Bia saves "Revenue by product type" -> 201
+
+## A viewer opens the dashboard, every tile runs and the date range works
+Vera nav links: Dashboards
+tiles: Orders, Revenue by product type
+orders, all dates: 12
+buttons on the page: User menu: Vera Viewer | Date range: All dates | Clear | Refresh | Table | SQL | orders | Chart | Table | SQL
+order_date in the sample data: 2026-01-05 to 2026-03-08, 12 rows
+URL after picking a range: /dashboards/7?from=2026-12-01&to=2026-12-15
+orders in the range: 0
+count in sampledb for that range: 0
+range in a shared link: 2026-01-01 to 2026-02-15
+orders from 2026-01-01 to 2026-02-15: 8
+count in sampledb for that range: 8
+
+## A viewer has no Connections page
+Vera at /connections: Your role (viewer) cannot open this page. Ask an admin if you need to.
+
+## A builder cannot add or delete a connection
+POST /api/connections -> 403 {"detail":{"code":"forbidden","message":"Your role (builder) cannot add, test or delete connections. Ask an admin if you need to."}}
+POST /api/connections/test -> 403 {"detail":{"code":"forbidden","message":"Your role (builder) cannot add, test or delete connections. Ask an admin if you need to."}}
+DELETE /api/connections/1 -> 403 {"detail":{"code":"forbidden","message":"Your role (builder) cannot add, test or delete connections. Ask an admin if you need to."}}
+connections still there: Sample database
+Bia nav links: Dashboards, Connections
+buttons on /connections for Bia: User menu: Bia Builder
+
+## A builder cannot change another user's dashboard; an admin can
+Bia PUT layout of Ana's "Pre-M3 revenue" -> 403 {"detail":{"code":"forbidden","message":"Only the owner of this dashboard or an admin can change it."}}
+Bia renames it -> 403
+Bia deletes it -> 403
+unchanged: Pre-M3 revenue x=0
+buttons on Ana's dashboard for Bia: User menu: Bia Builder | Date range: All dates | Clear | Refresh | Chart | Table | SQL
+buttons on her own dashboard for Bia: User menu: Bia Builder | Date range: All dates | Clear | Refresh | Edit layout | Rename | Delete Bia orders | Table | SQL | Date column of Orders | Remove Orders | Table | SQL | Date column of Revenue by product type | Remove Revenue by product type
+Ana (admin) PUT layout of Bia's dashboard -> 200
+saved: Orders at x=0, Revenue by product type at x=6
+buttons on Bia's dashboard for Ana: User menu: Ana Admin | Date range: All dates | Clear | Refresh | Edit layout | Rename | Delete Bia orders | Table | SQL | Date column of Orders | Remove Orders | Table | SQL | Date column of Revenue by product type | Remove Revenue by product type
+
+## A role change applies at the next request
+Ana makes Vera a builder -> 200
+Vera's old session, next request -> 401 {"detail":{"code":"not_signed_in","message":"Sign in to continue."}}
+Vera signs in again and runs SQL -> 200
+Ana makes Vera a viewer again -> 200
+Vera, next request -> 401 {"detail":{"code":"not_signed_in","message":"Sign in to continue."}}
