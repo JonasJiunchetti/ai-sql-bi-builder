@@ -24,7 +24,7 @@ An admin adds the company's executives and employees, gives each a role, helps t
 ## Business Rules and Constraints
 - A delete is one transaction: dashboards move to the receiver, then the user's shares (F013) and sessions go, then the user row. Nothing else of the user is kept.
 - The receiver keeps the dashboards' existing shares, layout and charts unchanged.
-- A role change, a reset and a delete end that user's sessions at once (foundations constraint 6, [PROPOSED]).
+- A role change, a reset and a delete end that user's sessions at once (foundations constraint 6).
 - Emails are unique, compared without letter case.
 
 ## Acceptance Criteria

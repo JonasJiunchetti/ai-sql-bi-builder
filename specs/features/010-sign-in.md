@@ -25,7 +25,7 @@ Nobody reaches the app's data without signing in. The first admin is created fro
 - FR-9: A new dashboard belongs to the user who created it.
 
 ## Business Rules and Constraints
-- Sessions and passwords follow foundations Part B, "Password hashing" and "Sign-in sessions and roles" (both [PROPOSED]): server-side sessions, only the token's SHA-256 stored, idle and maximum lifetimes from settings, cookie rules from §7.1.
+- Sessions and passwords follow foundations Part B, "Password hashing" and "Sign-in sessions and roles" (both [LOCKED]): server-side sessions, only the token's SHA-256 stored, idle and maximum lifetimes from settings, cookie rules from §7.1.
 - Changing one's own password asks for the current one and ends the user's other sessions.
 - The api never says whether an email exists.
 
@@ -44,7 +44,7 @@ Nobody reaches the app's data without signing in. The first admin is created fro
 ## Dependencies
 - F006: dashboards gain an owner.
 - F009: e2e journeys and CI must sign in.
-- Foundations: the two M3 Part B blocks and the `bin/dev create-admin` core change, all [PROPOSED].
+- Foundations: the two M3 Part B blocks and the `bin/dev create-admin` core change, all [LOCKED] on 2026-12-20.
 
 ## Technical Approach
 - New api module `accounts`: models, hashing, session service, `current_user` and `require_role(...)` dependencies, `auth` router. Other modules import only its `__init__`.
