@@ -5,7 +5,8 @@ from sqlalchemy import create_engine, pool
 
 import bibuilder.modules.accounts
 import bibuilder.modules.connections
-import bibuilder.modules.dashboards  # noqa: F401
+import bibuilder.modules.dashboards
+import bibuilder.modules.settings  # noqa: F401
 from bibuilder.core.config import get_settings
 from bibuilder.core.db import Base
 

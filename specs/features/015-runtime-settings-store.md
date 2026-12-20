@@ -1,7 +1,7 @@
 # F015: Runtime Settings Store
 
 ## Status
-proposed
+done
 
 ## Source
 Milestone M4 in [`../product.md`](../product.md) and its brief [`../briefs/M4-admin-managed-settings.md`](../briefs/M4-admin-managed-settings.md) ("Data model", "Settings service", "Provider wiring", "Migration from .env"); foundations Part B, "Runtime settings".

@@ -1,14 +1,13 @@
 import time
-from collections.abc import Iterator
 from typing import Any
 
 import psycopg
 import pytest
 from httpx import AsyncClient, Response
 
-from bibuilder.core.config import get_settings
 from bibuilder.modules.connections._schemas import ConnectionDetails
 from bibuilder.modules.connections._target import open_read_only
+from tests.runtime import store
 
 pytestmark = pytest.mark.usefixtures("no_connections", "encryption_key")
 
@@ -23,10 +22,10 @@ async def connection_id(client: AsyncClient, target_database: Details) -> int:
 
 
 @pytest.fixture
-def small_limits(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setattr(get_settings(), "query_row_limit", 5)
-    monkeypatch.setattr(get_settings(), "query_timeout_ms", 500)
-    yield
+async def small_limits(no_settings: None) -> None:
+    """Stored as an admin would: the database wins over .env (F015)."""
+    await store("query.row_limit", "5")
+    await store("query.timeout_ms", "1000")
 
 
 async def _run(client: AsyncClient, connection_id: int, sql: str) -> Response:
@@ -133,8 +132,8 @@ async def test_slow_query_is_cancelled(client: AsyncClient, connection_id: int) 
     )
     assert response.status_code == 504
     assert response.json()["detail"]["code"] == "query_timeout"
-    assert "0.5 seconds" in response.json()["detail"]["message"]
-    assert time.monotonic() - started < 3
+    assert "1 seconds" in response.json()["detail"]["message"]
+    assert time.monotonic() - started < 4
 
 
 @pytest.mark.parametrize(

@@ -5,7 +5,7 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse
 
 from bibuilder.core.errors import install_error_handlers
-from bibuilder.modules import accounts, connections, dashboards, health, questions
+from bibuilder.modules import accounts, connections, dashboards, health, questions, settings
 
 API_PREFIX = "/api"
 
@@ -55,6 +55,7 @@ def create_app() -> FastAPI:
             hand_over=dashboards.hand_over,
         ),
     )
+    settings.install(app)
     install_error_handlers(app)
     return app
 

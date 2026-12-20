@@ -1,6 +1,6 @@
 """Turns a question and a schema into SQL through an LLM provider, with one fallback."""
 
-from bibuilder.modules.llm._chain import Answer, ProviderChain, get_chain
+from bibuilder.modules.llm._chain import Answer, ChainConfig, ProviderChain, build_chain
 from bibuilder.modules.llm._types import (
     InvalidAnswer,
     LLMProvider,
@@ -12,6 +12,7 @@ from bibuilder.modules.llm._types import (
 
 __all__ = [
     "Answer",
+    "ChainConfig",
     "InvalidAnswer",
     "LLMProvider",
     "NotConfigured",
@@ -19,5 +20,5 @@ __all__ = [
     "ProviderRefused",
     "ProviderUnavailable",
     "SqlAnswer",
-    "get_chain",
+    "build_chain",
 ]

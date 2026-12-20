@@ -20,10 +20,11 @@ from bibuilder.modules.llm import (
     ProviderRefused,
     ProviderUnavailable,
     SqlAnswer,
-    get_chain,
+    build_chain,
 )
 from bibuilder.modules.llm import _gemini as gemini_module
 from bibuilder.modules.llm import _groq as groq_module
+from bibuilder.modules.settings import RuntimeSettings
 
 KEY = "test-key-value"
 GOOD = json.dumps({"sql": "select 1", "explanation": "One."})
@@ -280,4 +281,4 @@ async def test_logs_hold_no_prompt_key_or_provider_text(
 
 
 def test_the_default_chain_builds_without_keys() -> None:
-    assert isinstance(get_chain(), ProviderChain)
+    assert isinstance(build_chain(RuntimeSettings().chain_config()), ProviderChain)

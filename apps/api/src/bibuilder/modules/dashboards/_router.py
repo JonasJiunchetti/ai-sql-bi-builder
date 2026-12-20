@@ -23,6 +23,7 @@ from bibuilder.modules.dashboards._schemas import (
     Shares,
     SharesUpdate,
 )
+from bibuilder.modules.settings import CurrentRuntime
 
 router = APIRouter(prefix="/dashboards", tags=["dashboards"])
 
@@ -53,9 +54,11 @@ async def create_dashboard(data: DashboardCreate, session: Session, user: Builde
 
 
 @router.post("/date-columns", dependencies=[Depends(require_role("builder", "save charts"))])
-async def date_columns(data: DateColumnsRequest, session: Session) -> DateColumnCandidates:
+async def date_columns(
+    data: DateColumnsRequest, session: Session, runtime: CurrentRuntime
+) -> DateColumnCandidates:
     """The date and timestamp columns of the tables a SQL reads. Only SQL the guard accepts."""
-    return await _service.date_columns(session, data)
+    return await _service.date_columns(session, data, runtime.settings)
 
 
 @router.get("/{dashboard_id}")
@@ -76,8 +79,10 @@ async def delete_dashboard(dashboard_id: int, session: Session, _: Editor) -> No
 
 
 @router.post("/{dashboard_id}/charts", status_code=status.HTTP_201_CREATED)
-async def add_chart(dashboard_id: int, data: ChartCreate, session: Session, _: Editor) -> ChartOut:
-    return await _service.add_chart(session, dashboard_id, data)
+async def add_chart(
+    dashboard_id: int, data: ChartCreate, session: Session, _: Editor, runtime: CurrentRuntime
+) -> ChartOut:
+    return await _service.add_chart(session, dashboard_id, data, runtime.settings)
 
 
 @router.delete("/{dashboard_id}/charts/{chart_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -87,10 +92,17 @@ async def remove_chart(dashboard_id: int, chart_id: int, session: Session, _: Ed
 
 @router.patch("/{dashboard_id}/charts/{chart_id}")
 async def update_chart(
-    dashboard_id: int, chart_id: int, data: DateColumnUpdate, session: Session, _: Editor
+    dashboard_id: int,
+    chart_id: int,
+    data: DateColumnUpdate,
+    session: Session,
+    _: Editor,
+    runtime: CurrentRuntime,
 ) -> ChartOut:
     """Changes or removes the chart's date column."""
-    return await _service.set_date_column(session, dashboard_id, chart_id, data.date_column)
+    return await _service.set_date_column(
+        session, dashboard_id, chart_id, data.date_column, runtime.settings
+    )
 
 
 @router.post("/{dashboard_id}/charts/{chart_id}/run")
@@ -99,19 +111,20 @@ async def run_chart(
     chart_id: int,
     session: Session,
     user: ViewerUser,
+    runtime: CurrentRuntime,
     data: ChartRunRequest | None = None,
 ) -> ChartRun:
     return await _service.run_chart(
-        session, dashboard_id, chart_id, data or ChartRunRequest(), user
+        session, dashboard_id, chart_id, data or ChartRunRequest(), user, runtime.settings
     )
 
 
 @router.put("/{dashboard_id}/layout")
 async def save_layout(
-    dashboard_id: int, data: LayoutUpdate, session: Session, user: Editor
+    dashboard_id: int, data: LayoutUpdate, session: Session, user: Editor, runtime: CurrentRuntime
 ) -> DashboardDetail:
     """Positions, titles and chart types of every chart, saved together or not at all."""
-    return await _service.save_layout(session, dashboard_id, data, user)
+    return await _service.save_layout(session, dashboard_id, data, user, runtime.settings)
 
 
 @router.get("/{dashboard_id}/shares")

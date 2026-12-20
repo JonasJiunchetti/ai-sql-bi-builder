@@ -2,11 +2,12 @@
 
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import status
+from pydantic import SecretStr
 
-from bibuilder.core.config import LLMProviderName, get_settings
+from bibuilder.core.config import LLMProviderName
 from bibuilder.core.errors import ApiError
 from bibuilder.modules.llm._fake import FakeProvider
 from bibuilder.modules.llm._gemini import GeminiProvider
@@ -75,17 +76,28 @@ def _api_error(error: LLMError) -> ApiError:
     return ApiError(status.HTTP_502_BAD_GATEWAY, code, str(error))
 
 
-def get_chain() -> ProviderChain:
-    settings = get_settings()
+@dataclass(frozen=True)
+class ChainConfig:
+    """What the chain is built from. The settings module passes it in (foundations Part B,
+    "Runtime settings"); this module reads no settings itself."""
 
+    provider: LLMProviderName
+    fallback: LLMProviderName | Literal[""]
+    groq_api_key: SecretStr
+    groq_model: str
+    gemini_api_key: SecretStr
+    gemini_model: str
+
+
+def build_chain(config: ChainConfig) -> ProviderChain:
     def build(name: LLMProviderName) -> LLMProvider:
         if name == "fake":
             return FakeProvider()
         if name == "groq":
-            return GroqProvider(settings.groq_api_key, settings.groq_model)
-        return GeminiProvider(settings.gemini_api_key, settings.gemini_model)
+            return GroqProvider(config.groq_api_key, config.groq_model)
+        return GeminiProvider(config.gemini_api_key, config.gemini_model)
 
-    main, fallback = settings.llm_provider, settings.llm_fallback_provider
+    main, fallback = config.provider, config.fallback
     return ProviderChain(
         build(main), build(fallback) if fallback and fallback != main and main != "fake" else None
     )
