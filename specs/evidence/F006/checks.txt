@@ -1,0 +1,23 @@
+Weekly sales charts as stored:
+ - {"title":"Total revenue by product type","sql":"SELECT product_type, SUM(revenue_generated) AS total_revenue FROM supply_chain_products GROUP BY product_type ORDER BY product_type","chart_spec":{"type":"bar","x":"product_type","y":["total_revenue"],"series":null,"title":"Total revenue by product type"}}
+ - {"title":"Units by city (hand-written SQL)","sql":"SELECT location, SUM(number_of_products_sold) AS units FROM supply_chain_products GROUP BY location ORDER BY location","chart_spec":null}
+ - {"title":"Revenue by type, switched to line","sql":"SELECT product_type, SUM(revenue_generated) AS total_revenue FROM supply_chain_products GROUP BY product_type ORDER BY product_type","chart_spec":{"type":"line","x":"product_type","y":["total_revenue"],"series":null,"title":"Total revenue by product type"}}
+Dashboards named "Weekly sales" after the refused save: 1
+Sample data changed: FX001 (cosmetics) revenue + 1000
+Then: stock_levels renamed to stock_level; price changed to text; the saved SQL of "Guarded later" set to SELECT pg_sleep(1) AS one directly in the app database
+Sample data restored (column name and type, revenue).
+Opening the dashboard on "Not sample data" (is_sample false, LLM_TIER=free) made these /api requests: 
+  GET /src/shared/api/client.ts 
+  GET /api/health 
+  GET /api/dashboards/4 
+  GET /api/health 
+  POST /api/dashboards/4/charts/13/run 
+  POST /api/dashboards/4/charts/14/run 
+  POST /api/dashboards/4/charts/13/run 
+  POST /api/dashboards/4/charts/14/run
+DELETE /api/connections/3 -> 409 {"detail":{"dashboards":[{"id":5,"name":"Monthly review"},{"id":6,"name":"Operations"}],"code":"connection_in_use","message":"\"To delete\" is used by 2 dashboards: \"Monthly review\", \"Operations\". Deleting it also deletes the dashboards and their charts."}}
+Buttons after the refusal: Add connection | Delete the connection and its dashboards |  |  | 
+After the forced delete: connection 3 -> 404; dashboards 5/6 -> 404/404; names left: Client-style connection, Reruns on current data, Weekly sales, F005 chart checks
+25th chart via the API -> 409 {"detail":{"code":"dashboard_full","message":"\"Full dashboard\" already has 24 charts, the most a dashboard holds. Remove one or save to another dashboard."}}
+GET /api/dashboards/99999 -> 404 {"detail":{"code":"dashboard_not_found","message":"This dashboard does not exist."}}
+POST /api/dashboards/2/charts/99999/run -> 404 {"detail":{"code":"chart_not_found","message":"This chart is not on this dashboard."}}

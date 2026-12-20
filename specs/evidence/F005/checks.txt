@@ -1,0 +1,3 @@
+Switched bar -> pie -> line. /api requests while switching: 0
+HTML value tile: a JavaScript dialog opened: false
+Revenue by month rows as the SQL returns them (newest first): [["2026-03-01","6500.50"],["2026-02-01","14001.25"],["2026-01-01","11500.75"]]

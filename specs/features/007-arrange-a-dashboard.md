@@ -1,7 +1,7 @@
 # F007: Arrange a Dashboard
 
 ## Status
-done
+done. Evidence: [F007](../evidence/F007/README.md)
 
 ## Source
 Milestone M2 in [`../product.md`](../product.md) ("saves charts into a dashboard template"). The owner decided at `/plan-dev M2` that charts are dragged and resized.

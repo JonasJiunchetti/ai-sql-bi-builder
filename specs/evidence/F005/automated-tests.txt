@@ -1,0 +1,47 @@
+Run on 2026-12-20 against commit 839d29e, inside the containers (bin/dev).
+
+== bin/dev lint: exit 0
+All checks passed!
+Contracts
+Layers: main -> modules -> core KEPT
+Module internals are private KEPT
+Only modules/llm imports the LLM SDKs KEPT (2 ignored imports)
+Contracts: 3 kept, 0 broken.
+All matched files use Prettier code style!
+
+== bin/dev typecheck: exit 0
+Success: no issues found in 62 source files
+
+== bin/dev test: exit 0
+======================= 394 passed, 1 warning in 44.08s ========================
+ Test Files  8 passed (8)
+      Tests  66 passed (66)
+
+== Playwright e2e (the steps of bin/dev e2e, own compose project, fake AI provider): exit 0
+  ✓  2 [chromium] › tests/ask-question.spec.ts:5:1 › ask a question and see the SQL and the result (1.7s)
+  ✓  1 [chromium] › tests/add-connection.spec.ts:5:1 › add a connection, test it, save it and see its schema (1.8s)
+  ✓  4 [chromium] › tests/smoke.spec.ts:3:1 › the app loads (788ms)
+  ✓  3 [chromium] › tests/create-dashboard.spec.ts:11:1 › save an answer to a new dashboard and see it rerun (2.0s)
+  4 passed (4.3s)
+
+== Chart spec checks named by F005 (bin/dev test api tests/unit/test_charts.py -v, and the web chart tests)
+tests/unit/test_charts.py::test_no_suggestion_leaves_the_table_with_a_note PASSED [  6%]
+tests/unit/test_charts.py::test_a_malformed_spec_leaves_the_table_with_a_note[bar] PASSED [ 12%]
+tests/unit/test_charts.py::test_a_malformed_spec_leaves_the_table_with_a_note[raw1] PASSED [ 18%]
+tests/unit/test_charts.py::test_a_malformed_spec_leaves_the_table_with_a_note[raw2] PASSED [ 25%]
+tests/unit/test_charts.py::test_a_malformed_spec_leaves_the_table_with_a_note[raw3] PASSED [ 31%]
+tests/unit/test_charts.py::test_a_malformed_spec_leaves_the_table_with_a_note[raw4] PASSED [ 37%]
+tests/unit/test_charts.py::test_a_malformed_spec_leaves_the_table_with_a_note[raw5] PASSED [ 43%]
+tests/unit/test_charts.py::test_a_malformed_spec_leaves_the_table_with_a_note[raw6] PASSED [ 50%]
+tests/unit/test_charts.py::test_columns_must_exist_and_fit[raw0] PASSED  [ 56%]
+tests/unit/test_charts.py::test_columns_must_exist_and_fit[raw1] PASSED  [ 62%]
+tests/unit/test_charts.py::test_columns_must_exist_and_fit[raw2] PASSED  [ 68%]
+tests/unit/test_charts.py::test_columns_must_exist_and_fit[raw3] PASSED  [ 75%]
+tests/unit/test_charts.py::test_columns_must_exist_and_fit[raw4] PASSED  [ 81%]
+tests/unit/test_charts.py::test_columns_must_exist_and_fit[raw5] PASSED  [ 87%]
+tests/unit/test_charts.py::test_columns_must_exist_and_fit[raw6] PASSED  [ 93%]
+tests/unit/test_charts.py::test_columns_must_exist_and_fit[raw7] PASSED  [100%]
+================= 16 passed, 18 deselected, 1 warning in 1.03s =================
+ ✓ src/features/questions/charts.test.tsx (8 tests) 378ms
+ Test Files  1 passed (1)
+      Tests  8 passed (8)

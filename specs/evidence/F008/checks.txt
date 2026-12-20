@@ -1,0 +1,47 @@
+Temporary table f008_events (timestamp column) created in the sample database: rows at 2026-03-30 10:00 (1), 2026-03-31 23:00 (10), 2026-04-01 00:30 (100).
+Revenue by product type, January 2026: date_filter=applied
+  filtered_sql: SELECT
+  product_type,
+  SUM(revenue_generated) AS total_revenue
+FROM supply_chain_products
+WHERE
+  supply_chain_products.order_date >= CAST('2026-01-01' AS DATE)
+  AND supply_chain_products.order_date < CAST('2026-02-01' AS DATE)
+GROUP BY
+  product_type
+ORDER BY
+  product_type
+LIMIT 1001
+  dashboard rows: [["cosmetics","2000.75"],["haircare","2000.00"],["skincare","7500.00"]]
+  hand-written WHERE rows: [["cosmetics","2000.75"],["haircare","2000.00"],["skincare","7500.00"]]
+  equal: true
+Total revenue KPI: all dates [["32002.50"]], January [["11500.75"]], hand-written January [["11500.75"]]
+No date filter with January: date_filter=not_applicable; rows [["12"]] (all dates: [["12"]])
+Self-join with January: date_filter=not_applicable; rows [["cosmetics","9"],["haircare","16"],["skincare","25"]] (all dates: [["cosmetics","9"],["haircare","16"],["skincare","25"]])
+Union with January: date_filter=not_applicable; rows [["all","12"],["cheap","3"]] (all dates: [["all","12"],["cheap","3"]])
+Only from=2026-02-01: SELECT
+  product_type,
+  SUM(revenue_generated) AS total_revenue
+FROM supply_chain_products
+WHERE
+  supply_chain_products.order_date >= CAST('2026-02-01' AS DATE)
+GROUP BY
+  product_type
+ORDER BY
+  product_type
+LIMIT 1001
+Timestamp column, to=2026-03-31: amount [["11"]] (expected 11 = 1 + 10; the 2026-04-01 00:30 row is out)
+  filtered_sql: SELECT
+  SUM(amount) AS amount
+FROM f008_events
+WHERE
+  f008_events.happened_at < CAST('2026-04-01' AS DATE)
+LIMIT 1001
+Run with {"from":"2026-02-01","to":"2026-01-01"} -> 422 {"detail":[{"type":"value_error","loc":["body"],"msg":"Value error, from must not be after to"}]}
+Run with {"from":"2026-13-01"} -> 422 {"detail":[{"type":"date_from_datetime_parsing","loc":["body","from"],"msg":"Input should be a valid date or datetime, month value is outside expected range of 1-12"}]}
+Run with {"from":"2026-01-01T00:00"} -> 422 {"detail":[{"type":"value_error","loc":["body","from"],"msg":"Value error, must be a date written YYYY-MM-DD"}]}
+Save with a column of a table the SQL does not read -> 422 {"detail":{"code":"invalid_date_column","message":"public.f008_events.happened_at cannot be the date column: it must be a date or timestamp column of a table this SQL reads."}}
+Save with a column that is not a date -> 422 {"detail":{"code":"invalid_date_column","message":"public.supply_chain_products.price cannot be the date column: it must be a date or timestamp column of a table this SQL reads."}}
+Reopened from the Dashboards page: URL http://localhost:8080/dashboards/13; range button: Date range: All dates
+Save dialog for SELECT 1: date column options: ["No date filter"]
+Temporary table dropped; its tile removed.
