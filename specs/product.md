@@ -48,7 +48,6 @@ We'll know we're right when **a contact uses a saved dashboard in their weekly o
 - [ ] Are other databases (SQL Server, MySQL) needed? Postgres comes first. Decide per client.
 - [ ] Can a client's schema and sample rows be sent to an external AI provider? Depends on the client. Ask before connecting real data.
 - [ ] What does "follows the company's preferences" mean in M4 (chart types, colors, metric definitions, wording)? Validate with contacts before planning M4.
-- [ ] M3: when an admin deletes a user for good, what happens to the dashboards that user built (deleted with them, or handed to another builder)?
 
 ## Decisions
 - **M3 accounts plan** (owner, 2026-12-20):
@@ -57,6 +56,7 @@ We'll know we're right when **a contact uses a saved dashboard in their weekly o
   - Single tenant: one company per installation.
   - Accounts are the app's own (sign-in with the app's own credentials), not Google or Microsoft sign-in, for now.
   - No tracking of inactive users. An admin can delete a user for good (hard delete), not only disable them.
+  - When an admin deletes a builder for good, the dashboards that builder made are handed over to another builder, not deleted.
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
