@@ -91,6 +91,15 @@ ignore_imports = [
 unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
+# Every stored secret is encrypted in one place (docs/foundations.md Part B, "Encryption key list").
+name = "Only core/crypto imports cryptography"
+type = "forbidden"
+source_modules = ["bibuilder"]
+forbidden_modules = ["cryptography"]
+ignore_imports = ["bibuilder.core.crypto -> cryptography"]
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
 # Passwords are hashed in one place (docs/foundations.md Part B, "Password hashing").
 name = "Only modules/accounts imports argon2"
 type = "forbidden"

@@ -1,48 +1,48 @@
-"""Encryption of stored database passwords."""
+"""Encryption of stored database passwords, through core.crypto, with the connections messages."""
 
-from cryptography.fernet import Fernet, InvalidToken
+from collections.abc import Callable
+
 from fastapi import status
 
-from bibuilder.core.config import get_settings
+from bibuilder.core import crypto
 from bibuilder.core.errors import ApiError
 
 _KEY_HELP = (
-    "Create one with the command shown in .env.example, put it in .env as "
-    "CONNECTION_ENCRYPTION_KEY, then run bin/dev up."
+    "Create one with the command shown in .env.example, put it first in ENCRYPTION_KEYS in .env, "
+    "then run bin/dev up."
 )
 
 
-def _fernet() -> Fernet:
-    key = get_settings().connection_encryption_key.get_secret_value()
-    if not key:
+def _keyed[T](action: Callable[[], T]) -> T:
+    try:
+        return action()
+    except crypto.KeyMissingError:
         raise ApiError(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "encryption_key_missing",
             f"Connections cannot be saved yet: there is no encryption key. {_KEY_HELP}",
-        )
-    try:
-        return Fernet(key)
-    except ValueError:
+        ) from None
+    except crypto.KeyInvalidError as error:
         raise ApiError(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "encryption_key_invalid",
-            f"CONNECTION_ENCRYPTION_KEY is not a valid key. {_KEY_HELP}",
+            f"{error.variable} holds a value that is not a valid key. {_KEY_HELP}",
         ) from None
 
 
 def require_key() -> None:
     """Fail early, before asking a remote database anything."""
-    _fernet()
+    _keyed(crypto.require_key)
 
 
 def encrypt(password: str) -> str:
-    return _fernet().encrypt(password.encode()).decode()
+    return _keyed(lambda: crypto.encrypt(password))
 
 
 def decrypt(token: str) -> str:
     try:
-        return _fernet().decrypt(token.encode()).decode()
-    except InvalidToken:
+        return _keyed(lambda: crypto.decrypt(token))
+    except crypto.UnreadableError:
         raise ApiError(
             status.HTTP_409_CONFLICT,
             "password_unreadable",

@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bibuilder.core import crypto
 from bibuilder.core.config import get_settings
 from bibuilder.core.errors import ApiError
 from bibuilder.modules.connections import _crypto, _target, _usage
@@ -95,6 +96,31 @@ async def create_sample(session: AsyncSession) -> Connection:
             is_sample=True,
         ),
     )
+
+
+class PasswordUnreadableError(Exception):
+    """Raised by `rotate_passwords`; carries the connection's name, never its password."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        self.name = name
+
+
+async def rotate_passwords(session: AsyncSession) -> int:
+    """Encrypt every stored password again with the first key. The caller commits, so rotation
+    of every kind of secret is one transaction; a password no key can read stops it."""
+    connections = await session.scalars(
+        select(Connection).order_by(Connection.id).with_for_update()
+    )
+    count = 0
+    for connection in connections:
+        try:
+            connection.password_encrypted = crypto.rotate(connection.password_encrypted)
+        except crypto.UnreadableError:
+            raise PasswordUnreadableError(connection.name) from None
+        count += 1
+    await session.flush()
+    return count
 
 
 async def delete(session: AsyncSession, connection_id: int, *, force: bool) -> None:

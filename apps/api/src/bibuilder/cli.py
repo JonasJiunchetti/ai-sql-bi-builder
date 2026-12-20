@@ -2,9 +2,12 @@
 
     python -m bibuilder.cli create_admin            asks for email, name and password
     python -m bibuilder.cli create_admin --email E --name N --password-stdin
+    python -m bibuilder.cli generate-key            prints a new encryption key
+    python -m bibuilder.cli rotate-keys             encrypts every stored secret with the first key
 
 The first form is `bin/dev create-admin`; the second is for the throwaway admin of the e2e and CI
-stacks, so the password never appears in a command line.
+stacks, so the password never appears in a command line. The key commands run through
+`bin/dev uv run --no-sync python -m bibuilder.cli ...` (README, Quick start).
 """
 
 import argparse
@@ -15,9 +18,10 @@ import sys
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bibuilder.core import crypto
 from bibuilder.core.db import get_engine, get_sessionmaker
 from bibuilder.core.errors import ApiError
-from bibuilder.modules import accounts, dashboards
+from bibuilder.modules import accounts, connections, dashboards
 
 ADMIN_EXISTS = "Not created: an admin already exists. Admins add other users in the app."
 
@@ -72,9 +76,35 @@ async def _create_admin(db: AsyncSession, args: argparse.Namespace) -> int:
     return 0
 
 
+async def _rotate_keys(db: AsyncSession) -> int:
+    try:
+        crypto.require_key()
+        count = await connections.rotate_passwords(db)
+    except crypto.KeyMissingError:
+        print(f"Nothing changed: {crypto.KEYS_VARIABLE} is empty.", file=sys.stderr)
+        return 1
+    except crypto.KeyInvalidError as error:
+        print(f"Nothing changed: {error.variable} holds an invalid key.", file=sys.stderr)
+        return 1
+    except connections.PasswordUnreadableError as error:
+        await db.rollback()
+        print(
+            f"Nothing changed: no key in {crypto.KEYS_VARIABLE} can read the password of "
+            f"connection {error.name!r}. Put back the key it was saved with, or delete the "
+            "connection in the app, then run rotate-keys again.",
+            file=sys.stderr,
+        )
+        return 1
+    await db.commit()
+    print(f"Encrypted again with the first key: {count} connection passwords.")
+    return 0
+
+
 async def _run(args: argparse.Namespace) -> int:
     try:
         async with get_sessionmaker()() as db:
+            if args.command == "rotate-keys":
+                return await _rotate_keys(db)
             return await _create_admin(db, args)
     finally:
         await get_engine().dispose()
@@ -89,7 +119,13 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument(
         "--password-stdin", action="store_true", help="read the password from standard input"
     )
-    return asyncio.run(_run(parser.parse_args(argv)))
+    commands.add_parser("generate-key", help="print a new encryption key")
+    commands.add_parser("rotate-keys", help="encrypt every stored secret with the first key")
+    args = parser.parse_args(argv)
+    if args.command == "generate-key":
+        print(crypto.generate_key())
+        return 0
+    return asyncio.run(_run(args))
 
 
 if __name__ == "__main__":

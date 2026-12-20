@@ -13,13 +13,13 @@ from alembic.config import Config
 from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
 from psycopg import sql
-from pydantic import SecretStr
 from sqlalchemy import text
 
 from bibuilder.core.config import get_settings
 from bibuilder.core.db import get_engine, get_sessionmaker
 from bibuilder.modules.accounts import Role, User
 from tests.auth import add_user, signed_in_client
+from tests.keys import use_keys
 
 API_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -163,7 +163,7 @@ def target_database(test_database: str) -> Iterator[dict[str, Any]]:
 @pytest.fixture
 def encryption_key(monkeypatch: pytest.MonkeyPatch) -> str:
     key = Fernet.generate_key().decode()
-    monkeypatch.setattr(get_settings(), "connection_encryption_key", SecretStr(key))
+    use_keys(monkeypatch, key)
     return key
 
 

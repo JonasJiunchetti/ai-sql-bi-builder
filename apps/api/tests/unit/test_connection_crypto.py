@@ -1,14 +1,13 @@
 import pytest
 from cryptography.fernet import Fernet
-from pydantic import SecretStr
 
-from bibuilder.core.config import get_settings
 from bibuilder.core.errors import ApiError
 from bibuilder.modules.connections._crypto import decrypt, encrypt
+from tests.keys import use_keys
 
 
 def _use_key(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
-    monkeypatch.setattr(get_settings(), "connection_encryption_key", SecretStr(key))
+    use_keys(monkeypatch, *([key] if key else []))
 
 
 def test_round_trip_does_not_store_the_plain_password(encryption_key: str) -> None:
@@ -44,3 +43,6 @@ def test_unusable_key_explains_how_to_create_one(
 
     assert error.value.code == code
     assert ".env.example" in error.value.message
+    assert "ENCRYPTION_KEYS" in error.value.message
+    if key:
+        assert key not in error.value.message

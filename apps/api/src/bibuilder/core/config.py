@@ -22,7 +22,10 @@ class Settings(BaseSettings):
     postgres_host: str = "db"
     postgres_port: int = 5432
 
+    encryption_keys: SecretStr = SecretStr("")
+    """Fernet keys separated by commas, newest first (core/crypto.py)."""
     connection_encryption_key: SecretStr = SecretStr("")
+    """Deprecated: read as the last decryption key while set."""
     sampledb_reader_password: SecretStr = SecretStr("")
 
     query_timeout_ms: int = Field(default=15_000, ge=1)
