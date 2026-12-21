@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictInt, StringConstraints
 
 from bibuilder.core.config import LLMProviderName
 from bibuilder.modules.llm import ChainConfig
@@ -12,6 +12,10 @@ Model = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 
 MIN_TIMEOUT_MS, MAX_TIMEOUT_MS = 1_000, 300_000
 MIN_ROW_LIMIT, MAX_ROW_LIMIT = 1, 100_000
+
+Group = Literal["ai", "query"]
+"""The groups of the Settings page (F016): "AI models" and "Query limits"."""
+Source = Literal["database", "env", "default"]
 
 
 class RuntimeSettings(BaseModel):
@@ -47,6 +51,8 @@ class Key:
     """As stored and shown, e.g. "llm.groq.model"."""
     field: str
     """The RuntimeSettings field, and in upper case the .env variable."""
+    group: Group
+    label: str
     secret: bool = False
 
     @property
@@ -57,16 +63,70 @@ class Key:
 KEYS: dict[str, Key] = {
     key.name: key
     for key in (
-        Key("llm.provider", "llm_provider"),
-        Key("llm.fallback_provider", "llm_fallback_provider"),
-        Key("llm.tier", "llm_tier"),
-        Key("llm.groq.api_key", "groq_api_key", secret=True),
-        Key("llm.groq.model", "groq_model"),
-        Key("llm.gemini.api_key", "gemini_api_key", secret=True),
-        Key("llm.gemini.model", "gemini_model"),
-        Key("query.timeout_ms", "query_timeout_ms"),
-        Key("query.row_limit", "query_row_limit"),
+        Key("llm.provider", "llm_provider", "ai", "Main provider"),
+        Key("llm.fallback_provider", "llm_fallback_provider", "ai", "Fallback provider"),
+        Key("llm.tier", "llm_tier", "ai", "Plan"),
+        Key("llm.groq.api_key", "groq_api_key", "ai", "Groq API key", secret=True),
+        Key("llm.groq.model", "groq_model", "ai", "Groq model"),
+        Key("llm.gemini.api_key", "gemini_api_key", "ai", "Gemini API key", secret=True),
+        Key("llm.gemini.model", "gemini_model", "ai", "Gemini model"),
+        Key("query.timeout_ms", "query_timeout_ms", "query", "Query timeout (ms)"),
+        Key("query.row_limit", "query_row_limit", "query", "Row limit"),
     )
 }
 
 PROVIDER_FIELDS = frozenset({"llm_provider", "llm_fallback_provider"})
+
+BOUNDS: dict[str, tuple[int, int]] = {
+    "query_timeout_ms": (MIN_TIMEOUT_MS, MAX_TIMEOUT_MS),
+    "query_row_limit": (MIN_ROW_LIMIT, MAX_ROW_LIMIT),
+}
+"""The whole-number keys and their allowed range, by field."""
+
+Value = Annotated[str, StringConstraints(max_length=1_000)] | StrictInt
+
+
+class SettingOut(BaseModel):
+    """One key on the Settings page. A secret never carries its value: only whether it is set
+    and a mask (F016 FR-1)."""
+
+    key: str
+    group: Group
+    label: str
+    secret: bool
+    value: str | int | None
+    is_set: bool
+    mask: str | None
+    source: Source
+    env_variable: str
+    choices: list[str] | None = None
+    """The values allowed, for a key with a fixed list; "" is "none"."""
+    minimum: int | None = None
+    maximum: int | None = None
+
+
+class SettingList(BaseModel):
+    settings: list[SettingOut]
+
+
+class SettingWrite(BaseModel):
+    value: Value
+
+
+class SettingsCheck(BaseModel):
+    """Candidate values for one group, checked and never saved. A secret left out, or empty,
+    is checked with the value in use."""
+
+    group: Group
+    values: dict[str, Value] = Field(default_factory=dict, max_length=len(KEYS))
+
+
+class CheckOut(BaseModel):
+    label: str
+    ok: bool
+    message: str
+
+
+class CheckResult(BaseModel):
+    ok: bool
+    checks: list[CheckOut]

@@ -9,6 +9,7 @@ const LINKS: [string, string, Action | null][] = [
   ['/dashboards', 'Dashboards', null],
   ['/connections', 'Connections', 'useConnections'],
   ['/users', 'Users', 'manageUsers'],
+  ['/settings', 'Settings', 'manageSettings'],
 ];
 
 export function Layout() {

@@ -1,5 +1,6 @@
 """Runtime settings an admin manages in the app (foundations Part B, "Runtime settings")."""
 
+from bibuilder.modules.settings._router import router
 from bibuilder.modules.settings._runtime import CurrentRuntime, Runtime, current_runtime, install
 from bibuilder.modules.settings._schemas import KEYS, RuntimeSettings
 from bibuilder.modules.settings._service import (
@@ -27,5 +28,6 @@ __all__ = [
     "install",
     "load",
     "rotate_secrets",
+    "router",
     "set_value",
 ]
