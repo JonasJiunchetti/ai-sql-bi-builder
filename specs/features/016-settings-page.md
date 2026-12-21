@@ -1,7 +1,7 @@
 # F016: Settings Page
 
 ## Status
-proposed
+done
 
 ## Source
 Milestone M4 in [`../product.md`](../product.md) and its brief [`../briefs/M4-admin-managed-settings.md`](../briefs/M4-admin-managed-settings.md) ("API", "Frontend", "Security", "Done when").

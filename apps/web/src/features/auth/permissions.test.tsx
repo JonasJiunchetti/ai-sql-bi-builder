@@ -145,6 +145,6 @@ describe('an admin', () => {
     open('/connections', 'admin');
     expect(await screen.findByRole('button', { name: 'Add connection' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Delete Sales' })).toBeInTheDocument();
-    expect(await navLinks()).toEqual(['Dashboards', 'Connections', 'Users']);
+    expect(await navLinks()).toEqual(['Dashboards', 'Connections', 'Users', 'Settings']);
   });
 });

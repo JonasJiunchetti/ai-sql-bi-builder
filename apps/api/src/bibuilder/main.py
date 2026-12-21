@@ -41,6 +41,7 @@ def create_app() -> FastAPI:
     signed_in.include_router(connections.router)
     signed_in.include_router(questions.router)
     signed_in.include_router(dashboards.router)
+    signed_in.include_router(settings.router)
     signed_in.include_router(_docs_router(app))
     api.include_router(signed_in)
     app.include_router(api)

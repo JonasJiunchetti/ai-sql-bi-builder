@@ -17,13 +17,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bibuilder.core import crypto
 from bibuilder.core.config import FAKE_ALLOWED_ENVS, get_settings
 from bibuilder.core.errors import ApiError
+from bibuilder.modules import llm
 from bibuilder.modules.accounts import User
 from bibuilder.modules.settings._models import Action, Setting, SettingAudit, SettingsVersion, Via
-from bibuilder.modules.settings._schemas import KEYS, PROVIDER_FIELDS, Key, RuntimeSettings
+from bibuilder.modules.settings._schemas import (
+    BOUNDS,
+    KEYS,
+    PROVIDER_FIELDS,
+    CheckOut,
+    CheckResult,
+    Group,
+    Key,
+    RuntimeSettings,
+    SettingList,
+    SettingOut,
+    Source,
+)
 
 logger = logging.getLogger(__name__)
-
-Source = Literal["database", "env", "default"]
 
 _warned: set[str] = set()
 """Keys already reported as read from .env by this process."""
@@ -67,6 +78,9 @@ def _problem(key: Key, value: object) -> tuple[Any, str | None]:
     try:
         typed = getattr(RuntimeSettings.model_validate({key.field: value}), key.field)
     except ValidationError as error:
+        if key.field in BOUNDS:
+            low, high = BOUNDS[key.field]
+            return None, f"it must be a whole number from {low:,} to {high:,}"
         return None, error.errors()[0]["msg"]
     if key.field in PROVIDER_FIELDS and typed == "fake":
         app_env = get_settings().app_env
@@ -286,3 +300,150 @@ async def rotate_secrets(session: AsyncSession) -> int:
             raise SettingUnreadableError(row.key) from None
     await session.flush()
     return len(rows)
+
+
+# The Settings page (F016).
+
+PROVIDERS: tuple[Literal["groq", "gemini"], ...] = ("groq", "gemini")
+_PROVIDER_LABELS = {"groq": "Groq", "gemini": "Gemini"}
+
+
+def _fake_allowed() -> bool:
+    return get_settings().app_env in FAKE_ALLOWED_ENVS
+
+
+def mask(secret: str) -> str:
+    """Enough to recognise a key, never enough to use it."""
+    return f"{secret[:4]}...{secret[-4:]}" if len(secret) >= 12 else "..."
+
+
+def _choices(key: Key) -> list[str] | None:
+    providers: list[str] = [*PROVIDERS, "fake"] if _fake_allowed() else [*PROVIDERS]
+    if key.field == "llm_provider":
+        return providers
+    if key.field == "llm_fallback_provider":
+        return ["", *providers]
+    if key.field == "llm_tier":
+        return ["free", "paid"]
+    return None
+
+
+def _out(key: Key, loaded: Loaded) -> SettingOut:
+    value = getattr(loaded.settings, key.field)
+    text = _text(value)
+    low, high = BOUNDS.get(key.field, (None, None))
+    return SettingOut(
+        key=key.name,
+        group=key.group,
+        label=key.label,
+        secret=key.secret,
+        value=None if key.secret else value,
+        is_set=bool(text),
+        mask=mask(text) if key.secret and text else None,
+        source=loaded.sources[key.name],
+        env_variable=key.env_variable,
+        choices=_choices(key),
+        minimum=low,
+        maximum=high,
+    )
+
+
+async def list_settings(session: AsyncSession) -> SettingList:
+    loaded = await load(session)
+    return SettingList(settings=[_out(key, loaded) for key in KEYS.values()])
+
+
+async def _one(session: AsyncSession, key: Key) -> SettingOut:
+    return _out(key, await load(session))
+
+
+def _checked_providers(fields: set[str], candidate: RuntimeSettings) -> list[str]:
+    """The providers a change reaches: the ones whose key or model changed, and the ones a
+    provider choice selects. The fake provider is never called."""
+    chosen: set[str] = set()
+    if fields & PROVIDER_FIELDS:
+        chosen = {candidate.llm_provider, candidate.llm_fallback_provider}
+    return [
+        name
+        for name in PROVIDERS
+        if name in chosen or {f"{name}_api_key", f"{name}_model"} & fields
+    ]
+
+
+async def _check(name: str, candidate: RuntimeSettings) -> str | None:
+    """None when the provider accepts the key and model, else the reason."""
+    provider: Literal["groq", "gemini"] = "groq" if name == "groq" else "gemini"
+    try:
+        await llm.check_provider(
+            provider,
+            getattr(candidate, f"{provider}_api_key"),
+            getattr(candidate, f"{provider}_model"),
+        )
+    except llm.LLMError as error:
+        return str(error)
+    return None
+
+
+async def save(session: AsyncSession, name: str, value: str | int, user: User) -> SettingOut:
+    """Checks the value (and, for a provider value, the provider itself), then stores it. A
+    failed check stores nothing (F016 FR-4)."""
+    key = _key(name)
+    typed, problem = _problem(key, value)
+    if problem is not None:
+        raise _invalid(key, problem)
+    candidate = (await load(session)).settings.model_copy(update={key.field: typed})
+    for provider in _checked_providers({key.field}, candidate):
+        reason = await _check(provider, candidate)
+        if reason is not None:
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "provider_check_failed",
+                f"{key.label} was not saved. {reason}",
+            )
+    await set_value(session, name, _text(typed), user)
+    return await _one(session, key)
+
+
+async def reset(session: AsyncSession, name: str, user: User) -> SettingOut:
+    """Back to the `.env` value or the default."""
+    key = _key(name)
+    await delete_value(session, name, user)
+    return await _one(session, key)
+
+
+async def check_group(
+    session: AsyncSession, group: Group, values: dict[str, str | int]
+) -> CheckResult:
+    """Checks candidate values without saving anything (F016 FR-3)."""
+    checks: list[CheckOut] = []
+    updates: dict[str, Any] = {}
+    for name, raw in values.items():
+        key = _key(name)
+        if key.group != group:
+            raise _invalid(key, f"it is not in the group {group}")
+        if key.secret and raw == "":
+            continue
+        typed, problem = _problem(key, raw)
+        if problem is None:
+            updates[key.field] = typed
+        else:
+            message = f"{problem[0].upper()}{problem[1:]}."
+            checks.append(CheckOut(label=key.label, ok=False, message=message))
+    candidate = (await load(session)).settings.model_copy(update=updates)
+    if group == "ai":
+        fields = set(updates) | PROVIDER_FIELDS
+        for provider in _checked_providers(fields, candidate):
+            reason = await _check(provider, candidate)
+            label = _PROVIDER_LABELS[provider]
+            model = getattr(candidate, f"{provider}_model")
+            message = reason or f"{label} accepted the key and the model {model}."
+            checks.append(CheckOut(label=label, ok=reason is None, message=message))
+        if not checks:
+            checks.append(
+                CheckOut(label="Providers", ok=True, message="The fake provider needs no check.")
+            )
+    elif not checks:
+        checks.append(
+            CheckOut(label="Query limits", ok=True, message="The values are within range.")
+        )
+    return CheckResult(ok=all(check.ok for check in checks), checks=checks)

@@ -6,11 +6,15 @@ from pydantic import SecretStr
 from bibuilder.modules.llm._prompt import SYSTEM_PROMPT, user_prompt
 from bibuilder.modules.llm._types import (
     ANSWER_SCHEMA,
+    CHECK_PROMPT,
+    CHECK_TOKENS,
     TIMEOUT_S,
     SqlAnswer,
+    check_failed,
     error_for_status,
     invalid_answer,
     no_answer,
+    no_check_key,
     parse_answer,
     require_key,
 )
@@ -62,6 +66,28 @@ class GroqProvider:
         return parse_answer(
             self.name, completion.choices[0].message.content if completion.choices else None
         )
+
+    async def check(self) -> None:
+        """One minimal call with a fixed prompt: are this key and model accepted?"""
+        key = self._api_key.get_secret_value()
+        if not key:
+            raise no_check_key(self.name)
+        try:
+            async with (
+                asyncio.timeout(TIMEOUT_S),
+                groq.AsyncGroq(api_key=key, max_retries=0, timeout=TIMEOUT_S) as client,
+            ):
+                await client.chat.completions.create(
+                    model=self.model,
+                    messages=[{"role": "user", "content": CHECK_PROMPT}],
+                    max_completion_tokens=CHECK_TOKENS,
+                )
+        except groq.APIStatusError as error:
+            raise check_failed(self.name, self.model, error.status_code) from None
+        except groq.APIResponseValidationError:
+            return  # Groq answered 200: key and model were accepted.
+        except TimeoutError, groq.APIConnectionError:
+            raise no_answer(self.name) from None
 
 
 def _error_code(error: groq.APIStatusError) -> str | None:

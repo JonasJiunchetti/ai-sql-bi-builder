@@ -23,6 +23,10 @@ MINIMUM_ROLE: dict[tuple[str, str], str] = {
     ("POST", "/api/auth/logout"): SIGNED_IN,
     ("GET", "/api/auth/me"): SIGNED_IN,
     ("POST", "/api/auth/password"): SIGNED_IN,
+    ("GET", "/api/admin/settings"): "admin",
+    ("POST", "/api/admin/settings/test"): "admin",
+    ("PUT", "/api/admin/settings/{key}"): "admin",
+    ("DELETE", "/api/admin/settings/{key}"): "admin",
     ("GET", "/api/users"): "admin",
     ("POST", "/api/users"): "admin",
     ("GET", "/api/users/directory"): "builder",
@@ -61,7 +65,7 @@ def _routes() -> set[tuple[str, str]]:
 
 
 def _concrete(route: str) -> str:
-    for name in ("connection_id", "dashboard_id", "chart_id", "user_id"):
+    for name in ("connection_id", "dashboard_id", "chart_id", "user_id", "key"):
         route = route.replace("{" + name + "}", "999999")
     return route
 

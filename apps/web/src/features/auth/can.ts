@@ -10,6 +10,8 @@ const MIN_ROLE = {
   /** Add, test and delete connections. */
   manageConnections: 'admin',
   manageUsers: 'admin',
+  /** Change the runtime settings: AI models and query limits (F016). */
+  manageSettings: 'admin',
   /** Edit any dashboard, not only one's own. */
   editAnyDashboard: 'admin',
 } as const satisfies Record<string, Role>;

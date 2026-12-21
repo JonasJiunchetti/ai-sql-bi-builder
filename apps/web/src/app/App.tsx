@@ -11,6 +11,7 @@ import { ConnectionPage } from '../features/connections/ConnectionPage.tsx';
 import { ConnectionsPage } from '../features/connections/ConnectionsPage.tsx';
 import { DashboardPage } from '../features/dashboards/DashboardPage.tsx';
 import { DashboardsPage } from '../features/dashboards/DashboardsPage.tsx';
+import { SettingsPage } from '../features/settings/SettingsPage.tsx';
 import { UsersPage } from '../features/users/UsersPage.tsx';
 import { setSessionProblemHandler } from '../shared/api/client.ts';
 import { Layout } from './Layout.tsx';
@@ -50,6 +51,9 @@ export function App() {
               <Route path="/dashboards/:id" element={<DashboardPage />} />
               <Route element={<Allowed action="manageUsers" />}>
                 <Route path="/users" element={<UsersPage />} />
+              </Route>
+              <Route element={<Allowed action="manageSettings" />}>
+                <Route path="/settings" element={<SettingsPage />} />
               </Route>
               <Route path="/password" element={<PasswordPage />} />
               <Route path="*" element={<p>Page not found.</p>} />

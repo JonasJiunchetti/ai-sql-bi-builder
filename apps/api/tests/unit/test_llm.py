@@ -14,6 +14,7 @@ from pydantic import SecretStr
 from bibuilder.core.errors import ApiError
 from bibuilder.modules.llm import (
     InvalidAnswer,
+    LLMError,
     LLMProvider,
     NotConfigured,
     ProviderChain,
@@ -21,6 +22,7 @@ from bibuilder.modules.llm import (
     ProviderUnavailable,
     SqlAnswer,
     build_chain,
+    check_provider,
 )
 from bibuilder.modules.llm import _gemini as gemini_module
 from bibuilder.modules.llm import _groq as groq_module
@@ -282,3 +284,51 @@ async def test_logs_hold_no_prompt_key_or_provider_text(
 
 def test_the_default_chain_builds_without_keys() -> None:
     assert isinstance(build_chain(RuntimeSettings().chain_config()), ProviderChain)
+
+
+# The settings check (F016).
+
+
+@both
+async def test_the_check_sends_only_the_fixed_prompt(stub: Stub, name: str) -> None:
+    stub.body = reply(name, "OK")
+    await check_provider(name, SecretStr(KEY), "m")  # type: ignore[arg-type]
+    assert len(stub.requests) == 1
+    sent = json.dumps(stub.requests[0])
+    assert "Reply with the word OK." in sent
+    assert KEY not in sent and "schema" not in sent.lower().replace("json_schema", "")
+
+
+@both
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (401, "{label} refused the API key."),
+        (404, "{label} does not know the model m."),
+        (429, "{label} reached its usage limit"),
+        (503, "{label} is not available right now."),
+    ],
+)
+async def test_the_check_explains_a_refusal_without_env_hints(
+    stub: Stub, name: str, status: int, message: str
+) -> None:
+    stub.status, stub.body = status, {"error": {"code": status, "message": f"{KEY} secret"}}
+    label = name.capitalize()
+    with pytest.raises(LLMError) as error:
+        await check_provider(name, SecretStr(KEY), "m")  # type: ignore[arg-type]
+    assert str(error.value).startswith(message.format(label=label))
+    assert KEY not in str(error.value) and "_API_KEY" not in str(error.value)
+
+
+async def test_the_check_reads_gemini_wrong_key_400_as_refused(stub: Stub) -> None:
+    stub.status = 400
+    stub.body = {"error": {"code": 400, "details": [{"reason": "API_KEY_INVALID"}]}}
+    with pytest.raises(ProviderRefused, match=r"^Gemini refused the API key\.$"):
+        await check_provider("gemini", SecretStr(KEY), "m")
+
+
+@both
+async def test_the_check_without_a_key_calls_nothing(stub: Stub, name: str) -> None:
+    with pytest.raises(NotConfigured, match="has no API key"):
+        await check_provider(name, SecretStr(""), "m")  # type: ignore[arg-type]
+    assert stub.requests == []

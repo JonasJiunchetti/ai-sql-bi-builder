@@ -104,6 +104,31 @@ def error_for_status(provider: str, code: int) -> LLMError:
     )
 
 
+CHECK_PROMPT = "Reply with the word OK."
+"""The only text a settings check sends: never a question, schema or value (F016)."""
+CHECK_TOKENS = 16
+
+
+def check_failed(provider: str, model: str, code: int) -> LLMError:
+    """What an HTTP status means for a settings check. Unlike error_for_status, it points at
+    the values on the Settings page, not at .env."""
+    if code in (401, 403):
+        return ProviderRefused(f"{provider} refused the API key.")
+    if code == 404:
+        return ProviderRefused(f"{provider} does not know the model {model}.")
+    if code in (413, 429):
+        return ProviderUnavailable(
+            f"{provider} reached its usage limit, so the key could not be checked. Try again later."
+        )
+    if code in (408, 409) or code >= 500:
+        return ProviderUnavailable(f"{provider} is not available right now. Try again later.")
+    return ProviderRefused(f"{provider} refused the request (status {code}).")
+
+
+def no_check_key(provider: str) -> NotConfigured:
+    return NotConfigured(f"{provider} has no API key.")
+
+
 def no_answer(provider: str) -> ProviderUnavailable:
     return ProviderUnavailable(f"{provider} did not answer.")
 

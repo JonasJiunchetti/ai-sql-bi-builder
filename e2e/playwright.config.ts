@@ -19,6 +19,14 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
       dependencies: ['sign-in'],
+      testIgnore: /settings\.spec\.ts/,
+    },
+    // Settings apply to every request, so their spec runs alone, after all the others (F016).
+    {
+      name: 'settings',
+      testMatch: /settings\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], storageState: ADMIN_STATE },
+      dependencies: ['chromium'],
     },
   ],
 })
