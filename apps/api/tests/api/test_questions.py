@@ -9,9 +9,11 @@ from httpx import AsyncClient, Response
 
 from bibuilder.core.config import get_settings
 from bibuilder.main import create_app
-from bibuilder.modules.llm import ProviderChain, SqlAnswer, get_chain
+from bibuilder.modules.llm import SqlAnswer
 from bibuilder.modules.questions import _schema_text
+from bibuilder.modules.settings import current_runtime
 from tests.auth import add_connection, add_user, signed_in_client
+from tests.runtime import fixed_runtime
 
 pytestmark = pytest.mark.usefixtures("no_connections", "encryption_key")
 
@@ -38,9 +40,17 @@ def fake() -> FakeProvider:
 
 
 @pytest.fixture
-async def asking(fake: FakeProvider, no_connections: None) -> AsyncIterator[AsyncClient]:
+def runtime_values() -> dict[str, Any]:
+    """The runtime settings `asking` routes see; a test may change them between requests."""
+    return {}
+
+
+@pytest.fixture
+async def asking(
+    fake: FakeProvider, runtime_values: dict[str, Any], no_connections: None
+) -> AsyncIterator[AsyncClient]:
     app = create_app()
-    app.dependency_overrides[get_chain] = lambda: ProviderChain(fake)
+    app.dependency_overrides[current_runtime] = fixed_runtime(fake, runtime_values)
     async with signed_in_client(app, await add_user("builder")) as client:
         yield client
 
@@ -88,16 +98,17 @@ async def test_free_tier_refuses_other_databases_before_calling_a_provider(
     asking: AsyncClient,
     target_database: Details,
     fake: FakeProvider,
-    monkeypatch: pytest.MonkeyPatch,
+    runtime_values: dict[str, Any],
 ) -> None:
     connection_id = await _connect(target_database, is_sample=False)
-    monkeypatch.setattr(get_settings(), "llm_tier", "free")
+    runtime_values["llm_tier"] = "free"
     response = await _ask(asking, connection_id)
     assert response.status_code == 403
     assert response.json()["detail"]["code"] == "sample_data_only"
     assert fake.calls == []
 
-    monkeypatch.setattr(get_settings(), "llm_tier", "paid")
+    assert "Settings page" in response.json()["detail"]["message"]
+    runtime_values["llm_tier"] = "paid"
     assert (await _ask(asking, connection_id)).status_code == 200
 
 

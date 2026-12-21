@@ -8,7 +8,6 @@ from sqlalchemy import delete as delete_rows
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bibuilder.core.config import get_settings
 from bibuilder.core.errors import ApiError
 from bibuilder.modules import charts
 from bibuilder.modules.accounts import Holding, User
@@ -49,6 +48,7 @@ from bibuilder.modules.dashboards._schemas import (
     SharesUpdate,
     TileUpdate,
 )
+from bibuilder.modules.settings import RuntimeSettings
 from bibuilder.modules.sqlguard import add_date_range, guard, tables_read
 
 # Only the name is read, so the connections module's model stays private to it.
@@ -225,9 +225,11 @@ def _is_date_type(type_: str) -> bool:
     return type_ == "date" or type_.startswith("timestamp")
 
 
-async def _candidates(details: ConnectionDetails, sql: str) -> list[DateColumnCandidate]:
+async def _candidates(
+    details: ConnectionDetails, sql: str, limits: RuntimeSettings
+) -> list[DateColumnCandidate]:
     """Date and timestamp columns of the tables the SQL reads, in schema order."""
-    query = guard(sql, row_cap=get_settings().query_row_limit)
+    query = guard(sql, row_cap=limits.query_row_limit)
     refs = tables_read(query.sql)
     if not refs:
         return []
@@ -268,9 +270,11 @@ def _bad_date_column(message: str) -> ApiError:
     return ApiError(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_date_column", message)
 
 
-async def _check_date_column(details: ConnectionDetails, sql: str, chosen: DateColumn) -> None:
+async def _check_date_column(
+    details: ConnectionDetails, sql: str, chosen: DateColumn, limits: RuntimeSettings
+) -> None:
     """The column must belong to a table the SQL reads and be a date or timestamp."""
-    candidates = await _candidates(details, sql)
+    candidates = await _candidates(details, sql, limits)
     if not any(
         (c.schema_name, c.table, c.column) == (chosen.schema_name, chosen.table, chosen.column)
         for c in candidates
@@ -282,14 +286,20 @@ async def _check_date_column(details: ConnectionDetails, sql: str, chosen: DateC
         )
 
 
-async def date_columns(session: AsyncSession, data: DateColumnsRequest) -> DateColumnCandidates:
+async def date_columns(
+    session: AsyncSession, data: DateColumnsRequest, limits: RuntimeSettings
+) -> DateColumnCandidates:
     details = details_of(await get_connection(session, data.connection_id))
     await session.close()
-    return DateColumnCandidates(columns=await _candidates(details, data.sql))
+    return DateColumnCandidates(columns=await _candidates(details, data.sql, limits))
 
 
 async def set_date_column(
-    session: AsyncSession, dashboard_id: int, chart_id: int, chosen: DateColumn | None
+    session: AsyncSession,
+    dashboard_id: int,
+    chart_id: int,
+    chosen: DateColumn | None,
+    limits: RuntimeSettings,
 ) -> ChartOut:
     dashboard = await _get(session, dashboard_id)
     if chosen is not None:
@@ -297,7 +307,7 @@ async def set_date_column(
         details = details_of(await get_connection(session, dashboard.connection_id))
         # The schema read takes a moment. Do not hold an app database connection meanwhile.
         await session.close()
-        await _check_date_column(details, sql, chosen)
+        await _check_date_column(details, sql, chosen, limits)
     dashboard = await _get(session, dashboard_id)
     chart = await _get_chart(session, dashboard_id, chart_id)
     chart.date_column = chosen.model_dump(by_alias=True) if chosen else None
@@ -306,12 +316,14 @@ async def set_date_column(
     return ChartOut.model_validate(chart)
 
 
-async def add_chart(session: AsyncSession, dashboard_id: int, data: ChartCreate) -> ChartOut:
+async def add_chart(
+    session: AsyncSession, dashboard_id: int, data: ChartCreate, limits: RuntimeSettings
+) -> ChartOut:
     if data.date_column is not None:
         dashboard = await _get(session, dashboard_id)
         details = details_of(await get_connection(session, dashboard.connection_id))
         await session.close()
-        await _check_date_column(details, data.sql, data.date_column)
+        await _check_date_column(details, data.sql, data.date_column, limits)
     # The lock keeps the count and the free position right when two saves arrive together.
     dashboard = await _get(session, dashboard_id, lock=True)
     boxes = [
@@ -360,6 +372,7 @@ async def run_chart(
     chart_id: int,
     requested: ChartRunRequest,
     user: User,
+    limits: RuntimeSettings,
 ) -> ChartRun:
     """Each tile runs on its own, so one failure never hides the others.
 
@@ -390,8 +403,8 @@ async def run_chart(
             )
             if ranged.placed:
                 sql, date_filter = ranged.sql, "applied"
-        query = guard(sql, row_cap=get_settings().query_row_limit)
-        result = await run_query(details, query)
+        query = guard(sql, row_cap=limits.query_row_limit)
+        result = await run_query(details, query, limits.query_timeout_ms)
     except ApiError as error:
         return ChartRun(error=ExecutionError(code=error.code, message=error.message))
     ran = query.sql if date_filter == "applied" else None
@@ -427,12 +440,15 @@ def _type_refused(title: str, message: str) -> ApiError:
     )
 
 
-async def _check_type(details: ConnectionDetails, chart: DashboardChart, new_type: str) -> None:
+async def _check_type(
+    details: ConnectionDetails, chart: DashboardChart, new_type: str, limits: RuntimeSettings
+) -> None:
     """A new type must fit the chart's current result, by the same rules as a fresh answer."""
     if chart.chart_spec is None:
         raise _type_refused(chart.title, "a table has no chart type to change.")
     try:
-        result = await run_query(details, guard(chart.sql, row_cap=get_settings().query_row_limit))
+        query = guard(chart.sql, row_cap=limits.query_row_limit)
+        result = await run_query(details, query, limits.query_timeout_ms)
     except ApiError as error:
         raise _type_refused(
             chart.title, f"the query could not run to check the new type. {error.message}"
@@ -443,7 +459,11 @@ async def _check_type(details: ConnectionDetails, chart: DashboardChart, new_typ
 
 
 async def save_layout(
-    session: AsyncSession, dashboard_id: int, data: LayoutUpdate, user: User
+    session: AsyncSession,
+    dashboard_id: int,
+    data: LayoutUpdate,
+    user: User,
+    limits: RuntimeSettings,
 ) -> DashboardDetail:
     """Replaces every position, title and type in one transaction, after checking all of them."""
     dashboard = await _get(session, dashboard_id)
@@ -474,7 +494,7 @@ async def save_layout(
         # The checks run queries that can take seconds. Do not hold an app database connection.
         await session.close()
         for chart, new_type in changes:
-            await _check_type(details, chart, new_type)
+            await _check_type(details, chart, new_type, limits)
 
     # Locked, so a chart saved or removed meanwhile cannot slip between the check and the write.
     dashboard = await _get(session, dashboard_id, lock=True)

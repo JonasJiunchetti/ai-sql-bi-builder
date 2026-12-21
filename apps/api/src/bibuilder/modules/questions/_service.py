@@ -3,22 +3,21 @@
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bibuilder.core.config import get_settings
 from bibuilder.core.errors import ApiError
 from bibuilder.modules import charts
 from bibuilder.modules.connections import details_of, get_connection, read_schema, run_query
-from bibuilder.modules.llm import ProviderChain
 from bibuilder.modules.questions._schema_text import schema_text
 from bibuilder.modules.questions._schemas import (
     ExecutionError,
     QuestionAnswer,
     QuestionRequest,
 )
+from bibuilder.modules.settings import Runtime
 from bibuilder.modules.sqlguard import guard
 
 
-async def ask(session: AsyncSession, chain: ProviderChain, data: QuestionRequest) -> QuestionAnswer:
-    settings = get_settings()
+async def ask(session: AsyncSession, runtime: Runtime, data: QuestionRequest) -> QuestionAnswer:
+    settings, chain = runtime.settings, runtime.chain
     connection = await get_connection(session, data.connection_id)
     # Free tiers may use prompts for training, so this comes before anything reaches a provider.
     if settings.llm_tier == "free" and not connection.is_sample:
@@ -26,8 +25,8 @@ async def ask(session: AsyncSession, chain: ProviderChain, data: QuestionRequest
             status.HTTP_403_FORBIDDEN,
             "sample_data_only",
             "Questions work only with sample data while the app uses free AI keys, because free "
-            "tiers may keep what they receive. Nothing was sent. With paid keys, set LLM_TIER=paid "
-            "in .env. You can still write SQL yourself.",
+            "tiers may keep what they receive. Nothing was sent. With paid keys, ask an admin to "
+            "set the AI tier to paid on the Settings page. You can still write SQL yourself.",
         )
     details = details_of(connection)
     # The model can take many seconds. Do not hold an app database connection meanwhile.
@@ -44,7 +43,7 @@ async def ask(session: AsyncSession, chain: ProviderChain, data: QuestionRequest
         return response
     try:
         query = guard(answer.sql, row_cap=settings.query_row_limit)
-        result = await run_query(details, query)
+        result = await run_query(details, query, settings.query_timeout_ms)
     except ApiError as error:
         # The user can fix the SQL or rephrase, so it goes back together with the reason.
         response.error = ExecutionError(code=error.code, message=error.message)

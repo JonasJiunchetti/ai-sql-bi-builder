@@ -3,7 +3,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bibuilder.core.config import get_settings
 from bibuilder.core.db import get_session
 from bibuilder.modules.accounts import require_role
 from bibuilder.modules.connections import _introspection, _query, _service, _target
@@ -17,6 +16,7 @@ from bibuilder.modules.connections._schemas import (
     QueryRequest,
     QueryResult,
 )
+from bibuilder.modules.settings import CurrentRuntime
 from bibuilder.modules.sqlguard import guard
 
 router = APIRouter(prefix="/connections", tags=["connections"])
@@ -65,7 +65,11 @@ async def get_schema(connection_id: int, session: Session) -> DatabaseSchema:
 
 
 @router.post("/{connection_id}/query", dependencies=[Builder])
-async def query_connection(connection_id: int, data: QueryRequest, session: Session) -> QueryResult:
+async def query_connection(
+    connection_id: int, data: QueryRequest, session: Session, runtime: CurrentRuntime
+) -> QueryResult:
     connection = await _service.get(session, connection_id)
-    query = guard(data.sql, row_cap=get_settings().query_row_limit)
-    return await _query.run_query(_service.details_of(connection), query)
+    query = guard(data.sql, row_cap=runtime.settings.query_row_limit)
+    return await _query.run_query(
+        _service.details_of(connection), query, runtime.settings.query_timeout_ms
+    )

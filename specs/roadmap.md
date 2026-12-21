@@ -17,7 +17,7 @@
 | F012 | Roles and permissions | M3 | High | F010, F011 | done | [F012](features/012-roles-and-permissions.md) |
 | F013 | Share dashboards | M3 | High | F010, F012 | done | [F013](features/013-share-dashboards.md) |
 | F014 | Encryption key rotation | M4 | High | F002 | done | [F014](features/014-encryption-key-rotation.md) |
-| F015 | Runtime settings store | M4 | High | F014, F003, F004, F010 | proposed | [F015](features/015-runtime-settings-store.md) |
+| F015 | Runtime settings store | M4 | High | F014, F003, F004, F010 | done | [F015](features/015-runtime-settings-store.md) |
 | F016 | Settings page | M4 | High | F015, F012 | proposed | [F016](features/016-settings-page.md) |
 
 Shared technical decisions: [architecture](../docs/architecture.md).

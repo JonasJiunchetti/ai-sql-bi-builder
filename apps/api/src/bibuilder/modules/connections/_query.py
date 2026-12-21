@@ -8,7 +8,6 @@ from fastapi import status
 from psycopg import AsyncConnection
 from psycopg.pq.abc import PGresult
 
-from bibuilder.core.config import get_settings
 from bibuilder.core.errors import ApiError
 from bibuilder.modules.connections._schemas import (
     ColumnKind,
@@ -113,8 +112,10 @@ async def _execute(conn: AsyncConnection[tuple[Any, ...]], query: GuardedQuery) 
     return _to_result(cursor.pgresult, query)
 
 
-async def run_query(details: ConnectionDetails, query: GuardedQuery) -> QueryResult:
-    timeout_ms = get_settings().query_timeout_ms
+async def run_query(
+    details: ConnectionDetails, query: GuardedQuery, timeout_ms: int
+) -> QueryResult:
+    """`timeout_ms` is the admin's query timeout (RuntimeSettings.query_timeout_ms)."""
     async with open_read_only(details, statement_timeout_ms=timeout_ms) as conn:
         try:
             # statement_timeout stops the query; this also stops a server that went silent.

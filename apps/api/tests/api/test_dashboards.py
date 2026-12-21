@@ -10,8 +10,10 @@ from httpx import AsyncClient, Response
 from bibuilder.core.config import get_settings
 from bibuilder.main import create_app
 from bibuilder.modules.charts import SPEC_DOES_NOT_FIT
-from bibuilder.modules.llm import get_chain
+from bibuilder.modules.llm import SqlAnswer
+from bibuilder.modules.settings import current_runtime
 from tests.auth import add_connection, add_user, signed_in_client
+from tests.runtime import fixed_runtime
 
 pytestmark = pytest.mark.usefixtures("no_connections", "encryption_key")
 
@@ -161,19 +163,21 @@ async def test_the_guard_rejects_saved_sql_and_nothing_runs(
 
 @pytest.fixture
 async def no_ai(no_connections: None) -> AsyncIterator[AsyncClient]:
-    def refuse() -> None:
-        raise AssertionError("a rerun must not reach an AI provider")
+    class Refuse:
+        name, model = "Refuse", "none"
+
+        async def write_sql(self, question: str, schema: str) -> SqlAnswer:
+            raise AssertionError("a rerun must not reach an AI provider")
 
     app = create_app()
-    app.dependency_overrides[get_chain] = refuse
+    app.dependency_overrides[current_runtime] = fixed_runtime(Refuse(), {"llm_tier": "free"})
     async with signed_in_client(app, await add_user("builder")) as client:
         yield client
 
 
 async def test_reruns_work_on_any_connection_on_the_free_tier_without_ai(
-    no_ai: AsyncClient, target_database: Details, monkeypatch: pytest.MonkeyPatch
+    no_ai: AsyncClient, target_database: Details
 ) -> None:
-    monkeypatch.setattr(get_settings(), "llm_tier", "free")
     dashboard_id = await _dashboard(no_ai, await _connect(target_database))
     chart = (await _save(no_ai, dashboard_id)).json()
 

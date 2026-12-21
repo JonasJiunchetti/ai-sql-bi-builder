@@ -4,10 +4,10 @@ import re
 
 import pytest
 
-from bibuilder.core.config import get_settings
 from bibuilder.modules.charts import SPEC_JSON_SCHEMA, check
-from bibuilder.modules.llm import InvalidAnswer, ProviderChain, SqlAnswer, get_chain
+from bibuilder.modules.llm import InvalidAnswer, ProviderChain, SqlAnswer, build_chain
 from bibuilder.modules.llm._fake import CANNED_ANSWERS, FakeProvider
+from bibuilder.modules.settings import RuntimeSettings
 from bibuilder.modules.sqlguard import guard
 
 REVENUE_QUESTION = "What is the total revenue by product type?"
@@ -72,11 +72,9 @@ async def test_answers_are_not_shared_between_calls() -> None:
     assert (await FakeProvider().write_sql(REVENUE_QUESTION, "")).chart["title"] != "changed"
 
 
-def test_a_fake_main_provider_has_no_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-    settings = get_settings()
-    monkeypatch.setattr(settings, "llm_provider", "fake")
-    monkeypatch.setattr(settings, "llm_fallback_provider", "gemini")
-    chain = get_chain()
+def test_a_fake_main_provider_has_no_fallback() -> None:
+    settings = RuntimeSettings(llm_provider="fake", llm_fallback_provider="gemini")
+    chain = build_chain(settings.chain_config())
     assert isinstance(chain, ProviderChain)
     assert chain._fallback is None
     assert isinstance(chain._main, FakeProvider)

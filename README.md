@@ -21,7 +21,9 @@ bin/dev create-admin
 
 Create an encryption key with `bin/dev uv run --no-sync python -m bibuilder.cli generate-key`, put it in `ENCRYPTION_KEYS` in `.env` and run `bin/dev up` again. Without it the app runs but cannot save connections. Back the key up with the database: stored passwords cannot be read without it. An `.env` from before M4 with `CONNECTION_ENCRYPTION_KEY` keeps working; that key is read as the last one in the list.
 
-To replace a key, put the new key first in `ENCRYPTION_KEYS` (`new,old`), run `bin/dev up`, then `bin/dev uv run --no-sync python -m bibuilder.cli rotate-keys`, which encrypts every stored secret again with the first key in one transaction and prints how many it changed. Then remove the old key and run `bin/dev up`.
+To replace a key, put the new key first in `ENCRYPTION_KEYS` (`new,old`), run `bin/dev up`, then `bin/dev uv run --no-sync python -m bibuilder.cli rotate-keys`, which encrypts every stored secret (connection passwords and saved AI keys) again with the first key in one transaction and prints how many it changed. Then remove the old key and run `bin/dev up`.
+
+The query limits and AI values (`QUERY_*`, `LLM_*`, `GROQ_*`, `GEMINI_*`) can be saved in the app, in the database: a saved value wins over `.env` and applies on the next request, with no restart. `.env` stays an optional fallback, and the app logs a warning naming each value it still reads from there. To copy the `.env` values into the database once, run `bin/dev uv run --no-sync python -m bibuilder.cli import-env-settings`: it skips keys already stored, refuses invalid values (listed in its output) and can be run again. Saved AI keys are encrypted like connection passwords, and `rotate-keys` encrypts them again too.
 
 To ask questions in plain language, set `GROQ_API_KEY` and, for the fallback, `GEMINI_API_KEY`. Both have free tiers. With `LLM_TIER=free` the app only answers questions about connections marked as sample data, because free tiers may keep what they receive. Writing SQL works without any key.
 

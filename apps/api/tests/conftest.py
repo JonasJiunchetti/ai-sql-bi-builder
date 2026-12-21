@@ -178,3 +178,13 @@ async def no_connections(client: AsyncClient) -> AsyncIterator[None]:
     await clear()
     yield
     await clear()
+
+
+@pytest.fixture
+async def no_settings() -> AsyncIterator[None]:
+    """Start and finish with no stored runtime settings (test database only)."""
+    from tests.runtime import clear_settings
+
+    await clear_settings()
+    yield
+    await clear_settings()
