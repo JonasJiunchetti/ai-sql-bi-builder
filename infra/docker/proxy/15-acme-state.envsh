@@ -1,0 +1,6 @@
+#!/bin/sh
+# Sourced by the nginx image before it fills the templates.
+# One state directory per certificate server: a certificate from the staging server must not be
+# reused after switching to the real one.
+ACME_STATE_DIR="/var/lib/nginx-acme/$(printf '%s' "$ACME_DIRECTORY_URL" | tr -c 'A-Za-z0-9' '_')"
+export ACME_STATE_DIR
