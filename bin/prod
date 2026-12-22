@@ -1,0 +1,227 @@
+#!/usr/bin/env bash
+# Production entry point, run on the server (docs/foundations.md §6.4, guide in docs/deploy.md).
+# Needs only Docker, git and bash. No command here deletes a volume.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+usage() {
+  cat <<'USAGE'
+Usage: bin/prod <command> [args]
+
+  deploy [sha]        Release a commit (default: the latest origin/main). An older SHA rolls back.
+  status              Running version, service health and certificate
+  logs [svc...]       Follow logs (proxy, api, db, sampledb)
+  create-admin        Create the first admin (asks for email, name and password)
+  backup              Write a dump of the app database to backups/
+USAGE
+}
+
+say() { printf '\n==> %s\n' "$*"; }
+warn() { printf 'WARNING: %s\n' "$*" >&2; }
+die() {
+  printf 'ERROR: %s\n' "$*" >&2
+  exit 1
+}
+
+# A value from .env (the last one wins, as in compose), or nothing.
+env_value() { sed -n "s/^$1=//p" .env | tail -n 1; }
+
+compose() {
+  IMAGE_TAG="${IMAGE_TAG:-$(git rev-parse HEAD)}" \
+    docker compose --project-directory "$ROOT" -f compose.prod.yaml "$@"
+}
+
+# Names the variable that is wrong, never its value.
+check_env() {
+  [[ -f .env ]] || die "Missing .env. Create it from .env.prod.example (see docs/deploy.md)."
+
+  local mode name value
+  mode="$(stat -c %a .env)"
+  [[ "$mode" == *00 ]] || die ".env can be read by other users. Run: chmod 600 .env"
+
+  for name in APP_ENV APP_DOMAIN POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB \
+    SAMPLEDB_PASSWORD SAMPLEDB_READER_PASSWORD ENCRYPTION_KEYS; do
+    value="$(env_value "$name")"
+    [[ -n "$value" ]] || die "$name is missing in .env."
+    [[ "$value" != *change-me* ]] || die "$name still has its placeholder value in .env."
+  done
+
+  [[ "$(env_value APP_ENV)" == production ]] || die "APP_ENV must be production in .env."
+  [[ "$(env_value APP_DOMAIN)" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] ||
+    die "APP_DOMAIN must be only the host name in lower case, without https:// or a path."
+  # These end up in a connection URL and in compose, where other characters have a meaning.
+  for name in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB SAMPLEDB_PASSWORD SAMPLEDB_READER_PASSWORD; do
+    [[ "$(env_value "$name")" =~ ^[A-Za-z0-9_=-]+$ ]] ||
+      die "$name may only have letters, digits, '-', '_' and '='."
+  done
+  [[ "$(env_value ENCRYPTION_KEYS)" =~ ^[A-Za-z0-9_-]{43}=(,[A-Za-z0-9_-]{43}=)*$ ]] ||
+    die "ENCRYPTION_KEYS is not a valid key or list of keys (see .env.prod.example)."
+}
+
+running() { [[ -n "$(compose ps --status running -q "$1")" ]]; }
+
+backup() {
+  local dir=backups file tmp
+  file="$dir/bibuilder-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  tmp="$file.partial"
+  mkdir -p "$dir"
+  chmod 700 "$dir"
+  # shellcheck disable=SC2016  # the variables are the container's
+  if ! (umask 077 && compose exec -T db sh -c \
+    'exec pg_dump --format=custom -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >"$tmp") ||
+    ! compose exec -T db pg_restore --list <"$tmp" >/dev/null; then
+    rm -f "$tmp"
+    die "The backup failed; no file was kept."
+  fi
+  mv "$tmp" "$file"
+  echo "Backup written: $file"
+}
+
+# The revision stored in the database, or nothing before the first migration.
+db_revision() {
+  # shellcheck disable=SC2016
+  compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -qAt -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT to_regclass('alembic_version') IS NOT NULL AS migrated \gset
+\if :migrated
+SELECT version_num FROM alembic_version;
+\endif
+SQL
+}
+
+migrate() {
+  local revision out
+  revision="$(db_revision)" || return 1
+  if [[ -n "$revision" ]] &&
+    ! out="$(compose run --rm --no-deps -T api alembic show "$revision" 2>&1)"; then
+    if [[ "$out" == *"Can't locate revision"* ]]; then
+      warn "The database is newer than this version ($revision). Migrations were skipped."
+      warn "If the app misbehaves, the backup taken before the newer deploy may have to be restored."
+      return 0
+    fi
+    printf '%s\n' "$out" >&2
+    return 1
+  fi
+  compose run --rm --no-deps -T api alembic upgrade head
+}
+
+# Asks nginx itself, from inside its container, for the certificate it serves.
+# Prints "<curl verify result> <end date>", or nothing without a certificate.
+certificate() {
+  local domain out end
+  domain="$(env_value APP_DOMAIN)"
+  out="$(compose exec -T proxy curl -sk --max-time 5 --resolve "$domain:443:127.0.0.1" \
+    -o /dev/null -w '%{ssl_verify_result}\n%{certs}' "https://$domain/" 2>/dev/null)" || return 0
+  end="$(sed -n 's/^Expire [Dd]ate: *//p' <<<"$out" | head -n 1)"
+  printf '%s %s\n' "${out%%$'\n'*}" "$end"
+}
+
+report_certificate() {
+  local cert="$1"
+  if [[ -z "$cert" ]]; then
+    warn "No HTTPS certificate yet. Check that APP_DOMAIN points to this server and that port 80 is open."
+    warn "The reason is in: bin/prod logs proxy"
+  elif [[ "${cert%% *}" != 0 ]]; then
+    warn "The certificate (valid until ${cert#* }) is not trusted by browsers. This is expected with the staging server."
+  else
+    echo "Certificate: trusted, valid until ${cert#* }"
+  fi
+}
+
+deploy() {
+  [[ $# -le 1 ]] || die "Usage: bin/prod deploy [sha]"
+  check_env
+  [[ -z "$(git status --porcelain --untracked-files=no)" ]] ||
+    die "This checkout has local changes. Undo them first: git status"
+
+  say "Finding the version"
+  git fetch --quiet origin
+  local target previous volume cert="" i
+  target="$(git rev-parse --verify --quiet --end-of-options "${1:-origin/main}^{commit}")" ||
+    die "Unknown commit: ${1:-origin/main}"
+  previous="$(git rev-parse HEAD)"
+  git cat-file -e "$target:compose.prod.yaml" 2>/dev/null ||
+    die "$target is older than the production setup and cannot be deployed."
+  git log -1 --format='%H%n%s (%cs)' "$target"
+
+  say "Downloading images"
+  # With the compose file of that version. Postgres is only downloaded when it is not there yet.
+  git show "$target:compose.prod.yaml" |
+    IMAGE_TAG="$target" docker compose --project-directory "$ROOT" -f - pull --quiet --policy missing ||
+    die "The images of $target could not be downloaded. Did its Release workflow finish? Nothing was changed."
+
+  volume="$(sed -n 's/^name: //p' compose.prod.yaml)_db_data"
+  if docker volume inspect "$volume" >/dev/null 2>&1; then
+    say "Backing up the database"
+    running db || compose up -d --wait db
+    backup
+  fi
+
+  say "Migrating the database"
+  git checkout --quiet --detach "$target"
+  export IMAGE_TAG="$target"
+  if ! compose up -d --wait db || ! migrate; then
+    git checkout --quiet --detach "$previous"
+    die "The migration failed. The app containers were not changed."
+  fi
+
+  say "Starting $target"
+  compose up -d --wait --wait-timeout 180 --remove-orphans ||
+    die "The stack is not healthy. See: bin/prod status and bin/prod logs. To go back: bin/prod deploy $previous"
+
+  say "Checking HTTPS (the first certificate can take a minute)"
+  for ((i = 0; i < 30; i++)); do
+    cert="$(certificate)"
+    [[ -z "$cert" ]] || break
+    sleep 3
+  done
+  report_certificate "$cert"
+  echo "Deployed $target at https://$(env_value APP_DOMAIN)"
+}
+
+status() {
+  local image
+  image="$(compose ps --format '{{.Image}}' api)"
+  if [[ -z "$image" ]]; then
+    echo "Not running."
+    return
+  fi
+  echo "Version: ${image##*:}"
+  compose ps -a --format 'table {{.Service}}\t{{.Status}}'
+  report_certificate "$(certificate)"
+}
+
+main() {
+  local cmd="${1:-help}"
+  shift || true
+  case "$cmd" in
+    help | -h | --help) usage ;;
+    deploy) deploy "$@" ;;
+    status | logs | create-admin | backup)
+      [[ -f .env ]] || die "Missing .env. Create it from .env.prod.example (see docs/deploy.md)."
+      case "$cmd" in
+        status) status ;;
+        logs) compose logs -f --tail 200 "$@" ;;
+        create-admin)
+          local tty=()
+          [[ -t 0 ]] || tty=(-T)
+          compose exec "${tty[@]}" api python -m bibuilder.cli create_admin "$@"
+          ;;
+        backup)
+          running db || die "The database is not running."
+          backup
+          ;;
+      esac
+      ;;
+    *)
+      echo "Unknown command: $cmd" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+}
+
+# Bash has read the whole file by now; deploy replaces it when it switches the checkout.
+main "$@"
+exit

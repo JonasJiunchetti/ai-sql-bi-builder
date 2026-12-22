@@ -1,0 +1,19 @@
+# Keeps secrets, licensed data and build leftovers out of every image build context.
+.git
+.github
+.claude
+.env
+.env.*
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.tsbuildinfo
+infra/sampledb
+backups
+docs
+specs
+e2e

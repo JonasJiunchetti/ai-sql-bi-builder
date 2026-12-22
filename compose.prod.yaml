@@ -1,0 +1,99 @@
+# Production stack (docs/foundations.md §6.4). Complete on its own: never merge it with
+# compose.yaml. Run it through bin/prod, which sets IMAGE_TAG to the checked-out commit.
+name: ai-sql-bi-builder-prod
+
+x-service: &service
+  restart: unless-stopped
+  networks: [internal]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+services:
+  proxy:
+    <<: *service
+    image: ghcr.io/jonasjiunchetti/ai-sql-bi-builder-proxy:${IMAGE_TAG:?Use bin/prod}
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Add APP_DOMAIN to .env}
+      ACME_DIRECTORY_URL: ${ACME_DIRECTORY_URL:-https://acme-v02.api.letsencrypt.org/directory}
+    volumes:
+      - acme_state:/var/lib/nginx-acme
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    <<: *service
+    image: ghcr.io/jonasjiunchetti/ai-sql-bi-builder-api:${IMAGE_TAG:?Use bin/prod}
+    # Only what the api reads. A name without a value comes from .env, and is left out if not there.
+    environment:
+      APP_ENV:
+      POSTGRES_USER:
+      POSTGRES_PASSWORD:
+      POSTGRES_DB:
+      ENCRYPTION_KEYS:
+      SAMPLEDB_READER_PASSWORD:
+      QUERY_TIMEOUT_MS:
+      QUERY_ROW_LIMIT:
+      LLM_PROVIDER:
+      LLM_FALLBACK_PROVIDER:
+      LLM_TIER:
+      GROQ_API_KEY:
+      GROQ_MODEL:
+      GEMINI_API_KEY:
+      GEMINI_MODEL:
+      SESSION_IDLE_DAYS:
+      SESSION_MAX_DAYS:
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    <<: *service
+    image: postgres:18
+    environment:
+      POSTGRES_USER:
+      POSTGRES_PASSWORD:
+      POSTGRES_DB:
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: the temporary server of the first start listens only on the unix socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  # Demo data for "Add sample database". Nothing depends on it.
+  sampledb:
+    <<: *service
+    image: postgres:18
+    environment:
+      POSTGRES_DB: sampledb
+      POSTGRES_PASSWORD: ${SAMPLEDB_PASSWORD:?Add SAMPLEDB_PASSWORD to .env}
+      SAMPLEDB_READER_PASSWORD: ${SAMPLEDB_READER_PASSWORD:?Add SAMPLEDB_READER_PASSWORD to .env}
+    volumes:
+      - sampledb_data:/var/lib/postgresql
+      # Only the script and the synthetic data, never a local sampledb.csv.
+      - ./infra/sampledb/10-seed.sh:/docker-entrypoint-initdb.d/10-seed.sh:ro
+      - ./infra/sampledb/fixtures:/docker-entrypoint-initdb.d/fixtures:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "sampledb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+networks:
+  internal:
+
+volumes:
+  db_data:
+  sampledb_data:
+  acme_state:

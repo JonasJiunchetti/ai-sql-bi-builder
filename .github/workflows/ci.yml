@@ -47,3 +47,12 @@ jobs:
             e2e/playwright-report/
             e2e/test-results/
           if-no-files-found: ignore
+
+  production:
+    # arm64, like the server and the released images.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Production images, HTTPS and bin/prod
+        run: infra/prod-test/run.sh

@@ -2,7 +2,7 @@
 
 AI-to-SQL BI builder: ask questions about your data in natural language and get SQL, charts and dashboards.
 
-> Status: milestone M1 in progress, see the [roadmap](specs/roadmap.md). There is no login yet: run it on your own machine only. Engineering decisions live in [`docs/foundations.md`](docs/foundations.md); product and feature specs in [`specs/`](specs/).
+> Status: milestones M1 to M4 are done, see the [roadmap](specs/roadmap.md). Engineering decisions live in [`docs/foundations.md`](docs/foundations.md); product and feature specs in [`specs/`](specs/). To run the app on a server, see [`docs/deploy.md`](docs/deploy.md).
 
 ## Prerequisites
 
@@ -65,7 +65,9 @@ Without a service argument, `test`, `lint`, `fmt` and `typecheck` run for both a
 
 `bin/dev e2e` runs the Playwright tests (`e2e/`, Chromium) against a separate compose project, `ai-sql-bi-builder-e2e`, with its own volumes, the proxy on `127.0.0.1:${E2E_PORT:-8081}`, `APP_ENV=test` and the fake LLM (`LLM_PROVIDER=fake`, no real model is called). It builds and starts that stack, migrates, creates a throwaway admin for that stack only (`E2E_ADMIN_EMAIL`, and `E2E_ADMIN_PASSWORD` from `.env` or made up for the run), runs the tests (each journey signs in through `/api/auth/login`) in a Playwright container, then removes the project's containers and volumes even when tests fail, and exits with Playwright's code. The dev stack is not touched. Extra arguments go to Playwright, e.g. `bin/dev e2e tests/smoke.spec.ts`. The HTML report and traces of failures are left in `e2e/playwright-report/` and `e2e/test-results/`.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`: job `checks` (`bin/dev lint`, `typecheck`, `test`) and job `e2e` (`bin/dev e2e`, uploading the report when it fails). Both start with `bin/dev ci-env`; no secrets or LLM keys are used.
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`: job `checks` (`bin/dev lint`, `typecheck`, `test`) and job `e2e` (`bin/dev e2e`, uploading the report when it fails). Both start with `bin/dev ci-env`; no secrets or LLM keys are used. Job `production` runs `infra/prod-test/run.sh`: it builds the production images, starts `compose.prod.yaml` in a throwaway project with a test certificate server, and tests HTTPS and `bin/prod`. It also runs locally, with Docker, git, curl and openssl.
+
+When CI passes on `main`, `.github/workflows/release.yml` publishes the production images to GHCR, tagged with the commit SHA.
 
 ## License
 

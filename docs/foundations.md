@@ -1,7 +1,7 @@
 ---
 status: approved             # draft | approved   (refers to the core: Part A + Part C)
 mode: greenfield           # greenfield | adopted
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 ---
 
 # Foundations: ai-sql-bi-builder
@@ -33,12 +33,12 @@ One line per locked decision. This is the first thing every command reads.
 | 7 | ORM / migrations | SQLAlchemy 2 (async) + Alembic | A |
 | 8 | Repo layout | `apps/api` + `apps/web` side by side, `infra/` at root | A |
 | 9 | Everything runs in containers | No host runtime (Python, uv, Node, npm, psql) is used; Docker is the only prerequisite | A |
-| 10 | Dockerfiles | Single-stage, dev only, one per app; prod images deferred | A |
+| 10 | Dockerfiles | Dev: single-stage, one per app. Prod: separate multi-stage `Dockerfile.prod` files (§5.3) | A |
 | 11 | Compose skeleton | `proxy` (nginx) + `api` + `web` + `db` | A |
 | 12 | Network | Only `proxy` published, on `127.0.0.1:8080`; `/api/*` → api, `/` → web; CORS off | A |
 | 13 | Container rules | Template defaults in §5.2 and §6.2 kept | A |
 | 14 | Entry point | `bin/dev` wrapper | A |
-| 15 | Deploy target | Undecided; local only for now | A |
+| 15 | Deploy target | One OCI VM (Oracle Linux, arm64) with Docker Compose (§6.4) | A |
 | 16 | Python tooling | ruff (lint + format), mypy `--strict`, pytest, import-linter | C |
 | 17 | Web tooling | ESLint (typescript-eslint, react-hooks) + Prettier, `tsc --noEmit`, Vitest + Testing Library | C |
 | 18 | Git | Conventional Commits, short-lived branches merged to `main` by PR | C |
@@ -66,6 +66,9 @@ One line per locked decision. This is the first thing every command reads.
 | 40 | First admin | `bin/dev create-admin` creates the first admin; refuses when one exists | A |
 | 41 | Runtime settings (M4) | Own code in `modules/settings`: LLM settings, keys and query limits read from the app db first, then `.env`, then default; admin-only routes; version counter checked per request | B |
 | 42 | Encryption keys (M4) | `ENCRYPTION_KEYS` (MultiFernet, first key encrypts) for connection passwords and secret settings; `rotate-keys` CLI; `CONNECTION_ENCRYPTION_KEY` read while set | B |
+| 43 | Production HTTPS | nginx only, with its bundled ACME module (Let's Encrypt); no second proxy | A |
+| 44 | Production images | Built for arm64 by GitHub Actions, stored on GHCR (public); the server only pulls | A |
+| 45 | Backups | Nightly dump of the app database to a private OCI Object Storage bucket | A |
 
 ---
 
@@ -77,8 +80,8 @@ One line per locked decision. This is the first thing every command reads.
 - **Context:** personal. [LOCKED]
 - **System type:** SPA + API. A React SPA talks to a FastAPI JSON API; both are served from one origin through an nginx proxy. [LOCKED]
 - **Clients that talk to the system:** the browser SPA only. Third-party clients are not planned (decided per milestone if they appear). [LOCKED]
-- **Environments:** local only. Staging and production are defined when a deploy target is chosen (§12 #1). [LOCKED]
-- **Target deploy:** undecided. Images and config stay portable (plain Docker, env-driven config, no host assumptions). [LOCKED]
+- **Environments:** local and production. No staging. [LOCKED]
+- **Target deploy:** one OCI VM (`VM.Standard.A1.Flex`, arm64, 1 OCPU, 6 GB RAM, 100 GB disk, Oracle Linux) running Docker Compose. [LOCKED] Images and config stay portable (plain Docker, env-driven config, no host assumptions). [LOCKED]
 
 ## 2. Language and runtime
 
@@ -133,22 +136,26 @@ ai-sql-bi-builder/
 │           └── shared/           # api client, ui primitives, utils
 ├── infra/
 │   ├── docker/
-│   │   ├── api/Dockerfile
-│   │   └── web/Dockerfile
-│   └── nginx/default.conf
+│   │   ├── api/Dockerfile        # dev; Dockerfile.prod next to it (§5.3)
+│   │   ├── web/Dockerfile        # dev
+│   │   └── proxy/Dockerfile.prod # nginx + built SPA (§5.3)
+│   └── nginx/                    # default.conf (dev), prod config template
 ├── e2e/                          # Playwright end-to-end tests (own npm project, §10)
 │   ├── package.json
 │   ├── package-lock.json
 │   ├── playwright.config.ts
 │   └── tests/                    # one *.spec.ts per user journey
-├── .github/workflows/ci.yml      # CI (§10)
+├── .github/workflows/            # ci.yml (§10), release.yml (§6.4)
 ├── bin/dev                       # single entry point (§6.3)
+├── bin/prod                      # production entry point, run on the server (§6.4)
 ├── compose.yaml
 ├── compose.override.yaml         # dev-only bits (bind mounts, reload, db port)
 ├── compose.e2e.yaml              # e2e stack overrides + Playwright runner (§10)
+├── compose.prod.yaml             # production stack, used alone (§6.4)
 ├── docs/                         # foundations, architecture
 ├── specs/                        # product and feature specs
 ├── .env.example
+├── .env.prod.example             # production variables (§9)
 ├── .editorconfig
 ├── .gitignore
 ├── LICENSE
@@ -172,7 +179,7 @@ ai-sql-bi-builder/
 | Number of Dockerfiles / location | Two: `infra/docker/api/Dockerfile`, `infra/docker/web/Dockerfile`. Proxy and db use official images, no Dockerfile | [LOCKED] |
 | Base image (with tag) | api: `python:3.14-slim` (Debian); web: `node:26-slim`; proxy: `nginx:<stable>-alpine` (stable tag pinned at F000); db: `postgres:18` | [LOCKED] |
 | Multi-stage? Stages | **Single-stage** | [LOCKED] |
-| Targets | **Dev only.** Prod images are designed when a deploy target is chosen (§12 #1) | [LOCKED] |
+| Targets | **Dev only.** Production images have their own files (§5.3) | [LOCKED] |
 | System packages / extensions installed | api: `git`, `curl` (healthcheck), uv binary via `COPY --from=ghcr.io/astral-sh/uv:0.13`; web: `git`, `curl` | [LOCKED] |
 | Dependency install strategy | api: `uv sync --frozen` into `/opt/venv` (`UV_PROJECT_ENVIRONMENT=/opt/venv`, outside the bind mount), dev group included. web: `npm ci` into a named volume mounted at `apps/web/node_modules`, run by `bin/dev up` when the volume is empty or the lockfile changed | [LOCKED] |
 | Process manager / entrypoint | api: `uvicorn bibuilder.main:app --host 0.0.0.0 --port 8000 --reload`; web: `npm run dev -- --host 0.0.0.0 --port 5173` | [LOCKED] |
@@ -188,9 +195,21 @@ ai-sql-bi-builder/
 - Nothing is installed or downloaded on the host; a tool needed by the project goes into a Dockerfile (or a pinned image) first. [LOCKED]
 - A capability that needs extra extensions or packages adds them to the Dockerfile that needs them and records this in its Part B "Impacts: Dockerfile" row. [LOCKED]
 
+### 5.3 Production images
+
+| Item | Value | Status |
+|------|-------|--------|
+| Files | `infra/docker/api/Dockerfile.prod` and `infra/docker/proxy/Dockerfile.prod`. The dev Dockerfiles do not change | [LOCKED] |
+| api | Multi-stage on `python:3.14-slim`: `uv sync --frozen --no-dev`, then code and migrations copied into a clean stage without uv or git. One uvicorn process, no `--reload`, fixed non-root user | [LOCKED] |
+| proxy | Stage 1 `node:26-slim` runs `npm ci` and `vite build`; stage 2 is the pinned `nginx:<stable>-alpine` with the built files and the production config. No Node or `web` service runs in production | [LOCKED] |
+| Build and registry | GitHub Actions on an arm64 runner, pushed to `ghcr.io`, public | [LOCKED] |
+| Tags | Full commit SHA; the server always runs an exact SHA, never `latest` | [LOCKED] |
+
+The §5.2 rules apply, except the `HOST_UID` / `HOST_GID` rule: production has no source bind mounts. [LOCKED]
+
 ## 6. docker-compose
 
-**Files:** `compose.yaml` (services, networks, volumes, healthchecks) and `compose.override.yaml` (dev: bind mounts, reload commands, optional db port). A `compose.prod.yaml` arrives with the deploy decision. [LOCKED]
+**Files:** `compose.yaml` (services, networks, volumes, healthchecks) and `compose.override.yaml` (dev: bind mounts, reload commands, optional db port). `compose.prod.yaml` is the production stack (§6.4). [LOCKED]
 
 ### 6.1 Skeleton (only what F000 needs to boot)
 
@@ -211,7 +230,7 @@ Capabilities add services by following these rules. They record the service in t
 - Every service that others depend on has a healthcheck; `depends_on` uses `condition: service_healthy`. [LOCKED]
 - Persistent data uses named volumes; source code uses bind mounts. [LOCKED]
 - Env vars: one root `.env` (gitignored) loaded via `env_file`; `.env.example` with placeholders is committed and lists every variable with a comment. Settings are read in the api only through `pydantic-settings` in `core/`. [LOCKED]
-- Dev-only vs prod-only services: dev-only tooling (e.g. a mail catcher) goes in `compose.override.yaml`; prod-only services wait for `compose.prod.yaml`. [LOCKED]
+- Dev-only vs prod-only services: dev-only tooling (e.g. a mail catcher) goes in `compose.override.yaml`; prod-only services go in `compose.prod.yaml`. [LOCKED]
 
 ### 6.3 Single entry point
 
@@ -222,6 +241,17 @@ Capabilities add services by following these rules. They record the service in t
 - The wrapper exports `HOST_UID`/`HOST_GID` from `id -u`/`id -g` for builds. [LOCKED]
 - `bin/dev e2e [playwright args]` starts a separate compose project (`ai-sql-bi-builder-e2e`: `compose.yaml` + `compose.override.yaml` + `compose.e2e.yaml`) with its own volumes, proxy on `127.0.0.1:${E2E_PORT:-8081}`, `APP_ENV=test` and `LLM_PROVIDER=fake`; runs Playwright in the `e2e` service; then removes that project's containers and volumes (they belong to the throwaway e2e project only, never the dev stack). It exits with Playwright's code. [LOCKED]
 
+### 6.4 Production
+
+- **File:** `compose.prod.yaml` is complete and used alone, never merged with `compose.yaml`, so no dev port, bind mount or reload command can reach production. Project name `ai-sql-bi-builder-prod`. [LOCKED]
+- **Services:** `proxy`, `api`, `db` and `sampledb` (demo data), all with healthchecks, `restart: unless-stopped` and rotated logs. [LOCKED]
+- **Release:** `.github/workflows/release.yml` builds and pushes the images after CI passes on `main`, using only the built-in `GITHUB_TOKEN` (`packages: write`). CI itself keeps `contents: read`. [LOCKED]
+- **Deploy:** started by the owner on the server, never automatic. The server needs only Docker, git and bash. [LOCKED]
+- **Wrapper:** `bin/prod deploy [sha] | status | logs [svc] | create-admin | backup | restore <file>`. `deploy` takes a backup, pulls the images, runs migrations, starts the stack and waits until it is healthy. [LOCKED]
+- **Rollback:** `bin/prod deploy <older sha>`. Migrations are not reversed; if the older version cannot use the newer schema, restore the backup taken by that deploy. [LOCKED]
+- **Backups:** nightly `pg_dump` of the app database to a private OCI Object Storage bucket. [LOCKED] A systemd timer runs `bin/prod backup`; the upload uses a write-only pre-authenticated URL kept in `.env`, so no OCI API key is on the server. The last 7 dumps also stay on the server; the bucket keeps 30 days. `sampledb` is not backed up. [LOCKED]
+- **Restore:** `restore` asks for confirmation. A restore is tested once before the first real use. [LOCKED]
+
 ## 7. Network architecture
 
 ### 7.1 Skeleton
@@ -231,7 +261,7 @@ Capabilities add services by following these rules. They record the service in t
 - **Public routes:** `/api/*` → `api:8000` (FastAPI mounts its routers under `/api`, no prefix stripping); `/` and everything else → `web:5173`, including the Vite HMR websocket (`Upgrade` headers forwarded). `/healthz` answered by nginx itself. [LOCKED]
 - **Ports exposed to host:** `127.0.0.1:8080` (proxy). Optional `127.0.0.1:5432` (db) in the dev override. [LOCKED]
 - **Service-to-service communication:** HTTP over compose DNS names (`api`, `web`); api → db at `db:5432` with `postgresql+psycopg://`. [LOCKED]
-- **TLS / domains:** none locally (`http://localhost:8080`). Prod TLS and domain are decided with the deploy target. [LOCKED]
+- **TLS / domains:** none locally (`http://localhost:8080`). Production: §7.3. [LOCKED]
 - **CORS / cookie / session rules:** same origin, so CORS is **off**. Any session cookie is `HttpOnly`, `SameSite=Lax`, host-only (no `Domain`), `Secure` outside local. The SPA calls relative `/api/...` URLs only. [LOCKED]
 
 ```text
@@ -246,6 +276,14 @@ browser ──http://localhost:8080──▶ proxy (nginx)
 - Websocket or other long-lived connections (e.g. streaming LLM output): same origin, under `/api/...` (SSE or websocket), with nginx buffering off for that location. No subdomains. [LOCKED]
 - All API routes live under `/api`; versioning (`/api/v1`) is decided only if a non-SPA client appears. [LOCKED]
 - A capability that adds a route or port records it in its Part B "Impacts: network" row. [LOCKED]
+
+### 7.3 Production
+
+- **Entry point:** nginx ends TLS itself, with a Let's Encrypt certificate obtained and renewed by its bundled `ngx_http_acme_module` (HTTP-01 on port 80). [LOCKED] Certificates and the account key live in a named volume. [LOCKED]
+- **Domain:** a DuckDNS subdomain, set with `APP_DOMAIN`. [LOCKED]
+- **Published ports:** only `proxy`, on `80` (certificate check and redirect to HTTPS) and `443`. `api`, `db` and `sampledb` publish nothing. SSH is key-only. [LOCKED]
+- **Routes:** `/api/*` → `api:8000`; everything else → the built SPA, falling back to `index.html`. [LOCKED]
+- **Hardening:** HSTS and basic security headers; a per-IP request limit on `/api/auth/login`, on top of the per-account lockout; requests for any other host name are refused. [LOCKED]
 
 ## 8. Core dependencies
 
@@ -515,7 +553,7 @@ M4 source (`specs/product.md`, brief `specs/briefs/M4-admin-managed-settings.md`
 ## 9. Configuration and secrets
 
 - Env files: `.env.example` committed (placeholders, every variable documented); `.env` gitignored and created by the developer from the example. [LOCKED]
-- Secret handling: local secrets live in `.env` only; nothing secret is committed, logged or baked into images. Prod secret handling is decided with the deploy target (§12 #1). [LOCKED]
+- Secret handling: local secrets live in `.env` only; nothing secret is committed, logged or baked into images. [LOCKED] Production secrets live only in the server's `.env` (mode 600, created from `.env.prod.example`, `APP_ENV=production`); none are stored in GitHub. `ENCRYPTION_KEYS` is also kept in the owner's password manager, never next to the database backups. [LOCKED]
 - Credentials for user databases and LLM keys are handled by their capability blocks (Part B), never in core settings defaults. [LOCKED]
 - **M4 change [LOCKED]:** runtime values that an admin manages (LLM settings and keys, query limits) may live in the app database, with secrets encrypted by `ENCRYPTION_KEYS`, and `.env` as fallback. Bootstrap values (database, ports, `APP_ENV`, encryption keys, sessions, e2e) stay in `.env` only. Details in Part B, "Runtime settings".
 
@@ -544,7 +582,7 @@ M4 source (`specs/product.md`, brief `specs/briefs/M4-admin-managed-settings.md`
 
 | # | Question | Blocks |
 |---|----------|--------|
-| 1 | Deploy target (VPS + Compose, AWS, PaaS)? Decides prod images (multi-stage), `compose.prod.yaml`, TLS/domain and prod secret handling. | First deploy |
+| 6 | Exact DuckDNS name for `APP_DOMAIN`? | First deploy (not the implementation) |
 
 ## 13. Change log
 
@@ -566,6 +604,8 @@ M4 source (`specs/product.md`, brief `specs/briefs/M4-admin-managed-settings.md`
 | 2026-12-20 | M3 Part B items and the `bin/dev create-admin` core change approved and locked | Owner approval at review |
 | 2026-12-20 | Part B for M4 proposed: runtime settings (own code, database first with `.env` fallback), encryption key list with rotation (MultiFernet, `ENCRYPTION_KEYS`); change proposed to locked §9, the LLM block and the connections block | `/plan-foundations --capabilities M4`, after the owner's choices: database with `.env` fallback, one shared key list, no new connection, LLM settings and query limits move |
 | 2026-12-20 | M4 Part B items and the changes to §9, the LLM block and the connections block approved and locked | Owner approval at review |
+| 2026-12-21 | Deploy target chosen: one OCI VM with Docker Compose (§12 #1 closed). HTTPS by nginx's ACME module, arm64 images built by GitHub Actions on GHCR, nightly backups to OCI Object Storage. Production details proposed in §5.3, §6.4, §7.3 and §9 | Owner approved the target and chose these options in the change-request interview |
+| 2026-12-21 | All production details (§1, §5.3, §6.4, §7.3, §9) approved and locked | Owner approval at review |
 
 ## 14. Scaffold acceptance (F000)
 
