@@ -1,14 +1,41 @@
-# ai-sql-bi-builder
+# Askboard
 
-AI-to-SQL BI builder: ask questions about your data in natural language and get SQL, charts and dashboards.
+**Ask your company's data a question in plain language, and turn the answers into a dashboard you can present.**
 
-> Status: milestones M1 to M4 are done, see the [roadmap](specs/roadmap.md). Engineering decisions live in [`docs/foundations.md`](docs/foundations.md); product and feature specs in [`specs/`](specs/). To run the app on a server, see [`docs/deploy.md`](docs/deploy.md).
+![Building a dashboard in Askboard: asking questions, saving the charts, arranging them and presenting the result](docs/images/create-dashboard.gif)
 
-## Prerequisites
+<sub>Sample data, not real results. The recording is sped up and replays saved AI answers.</sub>
 
-Only **Docker** (Engine + Compose v2) and **bash**. Python, uv, Node and npm run inside the containers; nothing from the host is used.
+## Who it's for
 
-## Quick start
+Askboard is for executives and sales or production managers who decide from reports, and for the people who prepare those reports. You connect the database your company already has, ask what you want to know, and keep the answers you'll need again.
+
+## How it works
+
+1. **Ask.** Type a question the way you would say it, in your own language: *"What is the total revenue by product type?"* You get a chart, the numbers behind it and a short explanation of how they were calculated.
+2. **Save.** Keep the answer as a chart on a dashboard. The dashboard runs again on current data every time you open it.
+3. **Present.** Arrange the charts, pick the period you want to talk about and switch to Present mode for a clean, full-screen view.
+
+## What you can do
+
+- **Choose the right chart.** Bars, lines, areas, pies, scatter plots and large single numbers.
+- **Look at one period.** One date range filters the dashboard, for example last month for a monthly meeting. A chart it can't apply to says so.
+- **Share with the right people.** Show a dashboard to the whole company or only to the people you choose.
+- **Give each person the right access.** *Viewers* open the dashboards shared with them. *Builders* also ask questions and create dashboards. *Admins* also manage databases, people and settings.
+- **Present in light or dark.** Pick the look that suits the room.
+
+## Your data stays yours
+
+- **It only reads.** Askboard never changes anything in your database.
+- **The AI doesn't see your records.** It receives your question and a description of your tables, such as table and column names. The rows and results are never sent to it.
+- **You can check every answer.** The query behind each answer is there to read, along with the numbers. AI can misread a question, so check an answer before you decide from it.
+- **You host it.** Askboard runs on your own computer or server, one company per installation.
+
+Free AI plans may keep what they receive, so out of the box Askboard only answers plain-language questions about sample data. An admin can change this once you have a paid plan.
+
+## Try it
+
+You need a computer with **Docker** (Engine + Compose v2) and **bash**. Nothing else has to be installed.
 
 ```bash
 cp .env.example .env
@@ -17,25 +44,25 @@ bin/dev migrate
 bin/dev create-admin
 ```
 
-`bin/dev create-admin` asks for the first admin's email, name and password (12 to 128 characters, typed twice without echo). Everyone signs in with their own account; admins add the other users in the app. Run it once: it refuses when an admin exists. Dashboards saved before sign-in existed are given to this admin.
+Then open <http://localhost:8080> and sign in with the account you just created. Before you connect a database and ask your first question, add an encryption key and an AI key: the [development guide](docs/development.md#set-up) shows how. A small, made-up sample database is included, so you can start without your own data.
 
-Create an encryption key with `bin/dev uv run --no-sync python -m bibuilder.cli generate-key`, put it in `ENCRYPTION_KEYS` in `.env` and run `bin/dev up` again. Without it the app runs but cannot save connections. Back the key up with the database: stored passwords cannot be read without it. An `.env` from before M4 with `CONNECTION_ENCRYPTION_KEY` keeps working; that key is read as the last one in the list.
+To put it online for your company, follow the [deployment guide](docs/deploy.md).
 
-To replace a key, put the new key first in `ENCRYPTION_KEYS` (`new,old`), run `bin/dev up`, then `bin/dev uv run --no-sync python -m bibuilder.cli rotate-keys`, which encrypts every stored secret (connection passwords and saved AI keys) again with the first key in one transaction and prints how many it changed. Then remove the old key and run `bin/dev up`.
+## Where it stands
 
-The query limits and AI values (`QUERY_*`, `LLM_*`, `GROQ_*`, `GEMINI_*`) can be saved in the app by an admin, on the **Settings** page: it shows where each value comes from (saved, `.env` or default), shows keys only masked, tests a provider key and model before saving, and resets a value to `.env`. A saved value wins over `.env` and applies on the next request, with no restart. `.env` stays an optional fallback, and the app logs a warning naming each value it still reads from there. To copy the `.env` values into the database once, run `bin/dev uv run --no-sync python -m bibuilder.cli import-env-settings`: it skips keys already stored, refuses invalid values (listed in its output) and can be run again. Saved AI keys are encrypted like connection passwords, and `rotate-keys` encrypts them again too.
+Asking questions, dashboards, accounts, sharing and the settings page are ready. Askboard works with **PostgreSQL** databases today, on desktop screens. Next come backups, then learning from the charts your team approves or rejects. See the [roadmap](specs/roadmap.md).
 
-To ask questions in plain language, set `GROQ_API_KEY` and, for the fallback, `GEMINI_API_KEY`. Both have free tiers. With `LLM_TIER=free` the app only answers questions about connections marked as sample data, because free tiers may keep what they receive. Writing SQL works without any key.
+## For developers
 
-Open <http://localhost:8080> (the React app: add the sample database or your own read-only Postgres connection, then ask questions or run SELECT queries on it) and <http://localhost:8080/api/health> (API + database check). API docs (signed in): <http://localhost:8080/api/docs>.
+| Guide | What's in it |
+|---|---|
+| [Development](docs/development.md) | Setup, configuration, tests and CI |
+| [Deployment](docs/deploy.md) | Running it on a server over HTTPS |
+| [Architecture](docs/architecture.md) and [foundations](docs/foundations.md) | How it's built, and why |
+| [Specs](specs/) | Product and feature specifications |
 
-The demo data is not in the repository: see [`infra/sampledb/README.md`](infra/sampledb/README.md).
-
-After pulling changes, compare your `.env` with `.env.example`: new features add variables. Then run `bin/dev up` and `bin/dev migrate`.
-
-If port 8080 or 5432 is busy on your machine, change `APP_PORT` / `DB_PORT` in `.env`.
-
-## `bin/dev` commands
+<details>
+<summary><code>bin/dev</code> commands</summary>
 
 | Command | What it does |
 |---|---|
@@ -54,21 +81,24 @@ If port 8080 or 5432 is busy on your machine, change `APP_PORT` / `DB_PORT` in `
 | `bin/dev psql [args]` | psql against the dev database |
 | `bin/dev uv <args>` | uv inside the api container (e.g. `bin/dev uv add httpx`) |
 | `bin/dev npm <args>` | npm inside the web container (e.g. `bin/dev npm install zod`) |
-| `bin/dev e2e [playwright args]` | Run the Playwright end-to-end tests in a throwaway stack (see below) |
+| `bin/dev e2e [playwright args]` | Run the Playwright end-to-end tests in a throwaway stack (see the [development guide](docs/development.md#end-to-end-tests-and-ci)) |
 | `bin/dev ci-env` | Create `.env` from `.env.example` with throwaway secrets, the e2e admin's password and the fake LLM (refuses if `.env` exists) |
 | `bin/dev reset-db` | Drop the database volume (asks for confirmation) |
 | `bin/dev reset-sampledb` | Reload the sample database (asks for confirmation) |
 
 Without a service argument, `test`, `lint`, `fmt` and `typecheck` run for both api and web.
 
-## End-to-end tests and CI
+</details>
 
-`bin/dev e2e` runs the Playwright tests (`e2e/`, Chromium) against a separate compose project, `ai-sql-bi-builder-e2e`, with its own volumes, the proxy on `127.0.0.1:${E2E_PORT:-8081}`, `APP_ENV=test` and the fake LLM (`LLM_PROVIDER=fake`, no real model is called). It builds and starts that stack, migrates, creates a throwaway admin for that stack only (`E2E_ADMIN_EMAIL`, and `E2E_ADMIN_PASSWORD` from `.env` or made up for the run), runs the tests (each journey signs in through `/api/auth/login`) in a Playwright container, then removes the project's containers and volumes even when tests fail, and exits with Playwright's code. The dev stack is not touched. Extra arguments go to Playwright, e.g. `bin/dev e2e tests/smoke.spec.ts`. The HTML report and traces of failures are left in `e2e/playwright-report/` and `e2e/test-results/`.
+<details>
+<summary>Replacing the encryption key</summary>
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`: job `checks` (`bin/dev lint`, `typecheck`, `test`) and job `e2e` (`bin/dev e2e`, uploading the report when it fails). Both start with `bin/dev ci-env`; no secrets or LLM keys are used. Job `production` runs `infra/prod-test/run.sh`: it builds the production images, starts `compose.prod.yaml` in a throwaway project with a test certificate server, and tests HTTPS and `bin/prod`. It also runs locally, with Docker, git, curl and openssl.
+1. Put the new key first in `ENCRYPTION_KEYS` in `.env` (`new,old`) and run `bin/dev up`.
+2. Run `bin/dev uv run --no-sync python -m bibuilder.cli rotate-keys`, which encrypts every stored secret again with the new key.
+3. Remove the old key and run `bin/dev up`.
 
-When CI passes on `main`, `.github/workflows/release.yml` publishes the production images to GHCR, tagged with the commit SHA.
+</details>
 
 ## License
 
-MIT
+[MIT](LICENSE)
