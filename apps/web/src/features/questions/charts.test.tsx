@@ -112,6 +112,7 @@ describe('the chart of an answer', () => {
     mockApi(answer({ result: { ...total, rows: [['1545.75']] }, chart: kpi }));
     await ask();
     expect(screen.getByTestId('kpi-value')).toHaveTextContent('1,545.75');
+    expect(screen.getByText('Total revenue')).toBeInTheDocument();
     expect(chart.setOption).not.toHaveBeenCalled();
   });
 

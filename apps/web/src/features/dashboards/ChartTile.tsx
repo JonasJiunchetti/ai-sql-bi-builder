@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { cn } from 'cn';
 import { CalendarIcon, GripVerticalIcon, Settings2Icon, Trash2Icon } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
@@ -70,6 +71,8 @@ interface Props {
   /** Settings and remove are shown only to the owner and admins (F012). */
   editable: boolean;
   editing: boolean;
+  /** Only the title and the result, in text to be read from a distance (F019). */
+  presenting: boolean;
   onEdit: (change: { title: string; chart_type?: ChartType }) => void;
   onRemove: () => void;
   removing: boolean;
@@ -78,7 +81,7 @@ interface Props {
 /** One saved chart. It runs on its own, so a slow or broken tile does not hold up the others. */
 export function ChartTile(props: Props) {
   const { dashboardId, connectionId, range, chart, draftType, round, editable, editing } = props;
-  const { onEdit, onRemove, removing } = props;
+  const { presenting, onEdit, onRemove, removing } = props;
   const run = useQuery({
     queryKey: [
       'dashboard-run',
@@ -97,7 +100,9 @@ export function ChartTile(props: Props) {
   const [picked, setPicked] = useState<View | null>(null);
   const outcome = run.data;
   const drawable = outcome?.chart != null;
-  const view = picked ?? (drawable ? 'chart' : 'table');
+  // Presenting never shows SQL. What was picked stays picked for afterwards.
+  const chosen = presenting && picked === 'sql' ? null : picked;
+  const view = chosen ?? (drawable ? 'chart' : 'table');
   const views: View[] = drawable ? ['chart', 'table', 'sql'] : ['table', 'sql'];
   // The run's spec already has the pie-to-bar fallback; an unsaved type replaces its type only.
   const spec = outcome?.chart && draftType ? { ...outcome.chart, type: draftType } : outcome?.chart;
@@ -117,27 +122,32 @@ export function ChartTile(props: Props) {
             <GripVerticalIcon className="size-4" aria-hidden />
           </span>
         )}
-        <h2 className="min-w-0 flex-1 truncate text-sm font-medium" title={chart.title}>
+        <h2
+          className={cn('min-w-0 flex-1 truncate font-medium', presenting ? 'text-xl' : 'text-sm')}
+          title={chart.title}
+        >
           {chart.title}
         </h2>
-        <div role="group" aria-label="View" className="flex gap-1">
-          {views.map((option) => (
-            <Button
-              key={option}
-              type="button"
-              size="xs"
-              variant={option === view ? 'secondary' : 'ghost'}
-              aria-pressed={option === view}
-              onClick={() => setPicked(option)}
-            >
-              {option === 'sql' ? 'SQL' : option === 'chart' ? 'Chart' : 'Table'}
-            </Button>
-          ))}
-        </div>
-        {editable && (
+        {!presenting && (
+          <div role="group" aria-label="View" className="flex gap-1">
+            {views.map((option) => (
+              <Button
+                key={option}
+                type="button"
+                size="xs"
+                variant={option === view ? 'secondary' : 'ghost'}
+                aria-pressed={option === view}
+                onClick={() => setPicked(option)}
+              >
+                {option === 'sql' ? 'SQL' : option === 'chart' ? 'Chart' : 'Table'}
+              </Button>
+            ))}
+          </div>
+        )}
+        {editable && !presenting && (
           <DateColumnDialog dashboardId={dashboardId} connectionId={connectionId} chart={chart} />
         )}
-        {!editable ? null : editing ? (
+        {!editable || presenting ? null : editing ? (
           <EditTile
             title={chart.title}
             spec={spec ?? null}
@@ -148,15 +158,26 @@ export function ChartTile(props: Props) {
           <RemoveChart title={chart.title} onConfirm={onRemove} disabled={removing} />
         )}
       </header>
-      <p className="truncate text-xs text-muted-foreground">
-        {chart.date_column ? `Date column: ${columnLabel(chart.date_column)}` : 'No date filter'}
-      </p>
+      {!presenting && (
+        <p className="truncate text-xs text-muted-foreground">
+          {chart.date_column ? `Date column: ${columnLabel(chart.date_column)}` : 'No date filter'}
+        </p>
+      )}
       {outcome?.date_filter === 'not_applicable' && (
-        <p role="status" className="text-xs text-muted-foreground">
+        <p
+          role="status"
+          className={cn('text-muted-foreground', presenting ? 'text-base' : 'text-xs')}
+        >
           The date range does not apply to this chart
         </p>
       )}
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div
+        className={cn(
+          'min-h-0 flex-1 overflow-auto',
+          presenting &&
+            '[&_[role=alert]_*]:text-base [&_[role=status]]:text-base [&_table]:text-base',
+        )}
+      >
         {view === 'sql' ? (
           <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">
             {outcome?.date_filter === 'applied' && outcome.filtered_sql
@@ -173,7 +194,13 @@ export function ChartTile(props: Props) {
           <ErrorMessage error={new Error(outcome.error.message)} />
         ) : outcome?.result ? (
           view === 'chart' ? (
-            <ResultChart spec={spec ?? null} note={null} data={outcome.result} compact />
+            <ResultChart
+              spec={spec ?? null}
+              note={null}
+              data={outcome.result}
+              compact
+              large={presenting}
+            />
           ) : (
             <div className="grid gap-2">
               {outcome.chart_note && (

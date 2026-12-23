@@ -4,7 +4,7 @@ import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/compon
 import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 
-import { theme, THEME_NAME } from './theme.ts';
+import type { ChartTheme } from './theme.ts';
 
 echarts.use([
   BarChart,
@@ -16,8 +16,7 @@ echarts.use([
   TooltipComponent,
   CanvasRenderer,
 ]);
-echarts.registerTheme(THEME_NAME, theme);
 
 export type { EChartsCoreOption, EChartsType } from 'echarts/core';
 
-export const initChart = (element: HTMLElement) => echarts.init(element, THEME_NAME);
+export const initChart = (element: HTMLElement, theme: ChartTheme) => echarts.init(element, theme);

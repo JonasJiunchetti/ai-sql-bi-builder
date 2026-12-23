@@ -334,7 +334,10 @@ function FeedbackList({ title, checks }: { title: string; checks: Check[] }) {
         {checks.map((check) => (
           <li key={check.label} className="flex items-start gap-2 text-sm">
             {check.ok ? (
-              <CheckCircle2Icon aria-label="OK" className="mt-0.5 size-4 shrink-0 text-green-600" />
+              <CheckCircle2Icon
+                aria-label="OK"
+                className="mt-0.5 size-4 shrink-0 text-green-600 dark:text-green-400"
+              />
             ) : (
               <XCircleIcon
                 aria-label="Failed"

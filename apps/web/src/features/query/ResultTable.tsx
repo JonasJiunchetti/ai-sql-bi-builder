@@ -70,7 +70,7 @@ export function ResultTable({ result }: { result: QueryResult }) {
             : `${count.toLocaleString('en')} ${count === 1 ? 'row' : 'rows'}`}
         </p>
       )}
-      <div className="rounded-md border [&>div]:max-h-[28rem] [&>div]:overflow-auto">
+      <div className="rounded-md border bg-background [&>div]:max-h-[28rem] [&>div]:overflow-auto">
         <Table aria-label="Query result">
           <TableHeader className="sticky top-0 bg-background">
             {table.getHeaderGroups().map((group) => (

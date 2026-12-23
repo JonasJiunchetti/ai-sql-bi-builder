@@ -77,6 +77,27 @@ test('a viewer opens a dashboard shared with them, sets a date range and sees no
     await expect(page.getByRole('button', { name })).toHaveCount(0)
   }
 
+  // Presenting fills the screen without those controls; the range stays and no tile runs again.
+  let runs = 0
+  page.on('request', (request) => {
+    if (/\/charts\/\d+\/run$/.test(request.url())) runs += 1
+  })
+  const url = page.url()
+  await page.getByRole('button', { name: 'Present', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true)
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  await expect(tile.getByRole('table')).toBeVisible()
+  await expect(tile.getByRole('button', { name: 'SQL' })).toHaveCount(0)
+  // Every rendered control; the header is display: none, so the keyboard cannot reach it. The
+  // table's own column buttons only sort it.
+  const controls = page.locator(':is(a[href], button, input, select, [tabindex="0"]):visible')
+  await expect(controls.and(page.locator(':not(table *)'))).toHaveText([/ to /, 'Clear', 'Refresh', 'Exit'])
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+  expect(page.url()).toBe(url)
+  expect(runs).toBe(0)
+
   // A connection page is not for viewers, and the API refuses SQL.
   await page.goto(`/connections/${connectionId}`)
   await expect(page.getByRole('alert')).toContainText('Your role (viewer) cannot open this page.')

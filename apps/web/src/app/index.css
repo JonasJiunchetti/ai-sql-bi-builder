@@ -1,32 +1,63 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* --page is behind everything; tiles, dialogs and fields sit on --background. */
 :root {
+  color-scheme: light;
   --radius: 0.5rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --page: #f7f8fa;
+  --background: #ffffff;
+  --foreground: #14171c;
+  --card: #ffffff;
+  --card-foreground: #14171c;
+  --popover: #ffffff;
+  --popover-foreground: #14171c;
+  --primary: #1d4f9e;
+  --primary-foreground: #ffffff;
+  --secondary: #eef1f5;
+  --secondary-foreground: #1f2530;
+  --muted: #f1f3f6;
+  --muted-foreground: #5b6472;
+  --accent: #eef1f5;
+  --accent-foreground: #1f2530;
   --destructive: oklch(0.55 0.23 27);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.85 0 0);
-  --ring: oklch(0.55 0 0);
+  --border: #e1e5ea;
+  --input: #c6ccd5;
+  --ring: #1d4f9e;
+}
+
+.dark {
+  color-scheme: dark;
+  --page: #0e0e11;
+  --background: #18181b;
+  --foreground: #f1f2f4;
+  --card: #18181b;
+  --card-foreground: #f1f2f4;
+  --popover: #1f1f23;
+  --popover-foreground: #f1f2f4;
+  --primary: #7fb0f5;
+  --primary-foreground: #0b1a33;
+  --secondary: #2a2b31;
+  --secondary-foreground: #f1f2f4;
+  --muted: #232429;
+  --muted-foreground: #a3a9b3;
+  --accent: #2a2b31;
+  --accent-foreground: #f1f2f4;
+  --destructive: #ff7b7b;
+  --border: #2e2f35;
+  --input: #484a53;
+  --ring: #7fb0f5;
 }
 
 @theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --color-page: var(--page);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -53,6 +84,6 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-page text-foreground;
   }
 }
