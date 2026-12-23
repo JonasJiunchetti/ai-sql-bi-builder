@@ -25,9 +25,8 @@
 
 Delivery order from here:
 
-1. README refresh with screenshots of the new look (no spec yet).
-2. F018, before the app holds real client data.
-3. App polish: sidebar, dashboard list, loading states, image export (no spec yet).
-4. M5, after the first client presentations.
+1. F018, before the app holds real client data.
+2. App polish: sidebar, dashboard list, loading states, image export (no spec yet).
+3. M5, after the first client presentations.
 
 Shared technical decisions: [architecture](../docs/architecture.md).
