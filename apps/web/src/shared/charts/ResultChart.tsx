@@ -1,9 +1,12 @@
+import { cn } from 'cn';
 import { useMemo } from 'react';
 
+import { useIsDark } from '../theme.ts';
 import { Button } from '../ui/button.tsx';
 import { BUILDERS, buildKpi } from './builders.ts';
 import { drawnType, fittingTypes, resolveColumns } from './fit.ts';
 import { CHART_TYPES, type ChartData, type ChartSpec, type ChartType } from './types.ts';
+import { chartTheme } from './theme.ts';
 import { useChart } from './useChart.ts';
 
 const LABELS: Record<ChartType, string> = {
@@ -14,6 +17,10 @@ const LABELS: Record<ChartType, string> = {
   scatter: 'Scatter',
   kpi: 'KPI',
 };
+
+/** Chart text in pixels, and while presenting (F019), where it is read from a distance. */
+const TEXT = 12;
+const LARGE_TEXT = 16;
 
 function Note({ children }: { children: string }) {
   return (
@@ -28,13 +35,16 @@ function Canvas(props: {
   spec: ChartSpec;
   data: ChartData;
   fill: boolean;
+  large: boolean;
 }) {
-  const { type, spec, data, fill } = props;
+  const { type, spec, data, fill, large } = props;
+  const dark = useIsDark();
+  const theme = useMemo(() => chartTheme(dark, large ? LARGE_TEXT : TEXT), [dark, large]);
   const option = useMemo(() => {
     const columns = resolveColumns(spec, data);
     return columns ? BUILDERS[type](data, columns) : {};
   }, [type, spec, data]);
-  const element = useChart(option);
+  const element = useChart(option, theme);
   return (
     <div
       ref={element}
@@ -45,16 +55,36 @@ function Canvas(props: {
   );
 }
 
-function Kpi({ spec, data }: { spec: ChartSpec; data: ChartData }) {
+interface KpiProps {
+  spec: ChartSpec;
+  data: ChartData;
+  fill: boolean;
+  large: boolean;
+}
+
+function Kpi({ spec, data, fill, large }: KpiProps) {
   const columns = resolveColumns(spec, data);
   if (!columns) return null;
-  const { label, value } = buildKpi(data, columns);
+  const { label, value, full } = buildKpi(data, columns);
+  const small = cn('text-muted-foreground', large ? 'text-xl' : 'text-sm');
   return (
-    <div className="grid gap-1 py-4">
-      <p className="text-4xl font-semibold tabular-nums" data-testid="kpi-value">
-        {value}
-      </p>
-      <p className="text-sm text-muted-foreground">{label}</p>
+    // The number grows with the tile until it fills the width or about half the height.
+    <div className={fill ? 'h-full [container-type:size]' : undefined}>
+      <div className={cn('grid gap-1', fill ? 'h-full content-center' : 'py-4')}>
+        <p
+          className="text-5xl leading-tight font-semibold tabular-nums"
+          style={
+            fill
+              ? { fontSize: `clamp(1.25rem, min(${150 / value.length}cqw, 45cqh), 10rem)` }
+              : undefined
+          }
+          data-testid="kpi-value"
+        >
+          {value}
+        </p>
+        {full && <p className={cn(small, 'tabular-nums')}>{full}</p>}
+        <p className={small}>{label}</p>
+      </div>
     </div>
   );
 }
@@ -76,12 +106,15 @@ interface CompactProps {
   data: ChartData;
   /** A dashboard tile: the saved type only, no title or type buttons, and the chart fills it. */
   compact: true;
+  /** Text to be read from a distance. */
+  large?: boolean;
 }
 
 /** The chart above the result table. It never hides the table: without a chart it says why. */
 export function ResultChart(props: ResultChartProps | CompactProps) {
   const { spec, note, data } = props;
   const compact = 'compact' in props;
+  const large = compact && (props.large ?? false);
   if (!spec) return note ? <Note>{note}</Note> : null;
 
   const type = drawnType(spec, data, compact ? null : props.chosen);
@@ -93,9 +126,9 @@ export function ResultChart(props: ResultChartProps | CompactProps) {
     count === 0 ? (
       <Note>There are no rows to draw.</Note>
     ) : type === 'kpi' ? (
-      <Kpi spec={spec} data={data} />
+      <Kpi spec={spec} data={data} fill={compact} large={large} />
     ) : (
-      <Canvas type={type} spec={spec} data={data} fill={compact} />
+      <Canvas type={type} spec={spec} data={data} fill={compact} large={large} />
     );
   const truncation = data.truncated && (
     <p role="status" className="text-sm font-medium">

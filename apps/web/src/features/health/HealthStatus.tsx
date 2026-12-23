@@ -22,11 +22,14 @@ export function HealthStatus() {
     return () => controller.abort();
   }, []);
 
-  if (state.kind === 'loading') return <p role="status">Checking API…</p>;
+  // Only trouble is worth space in the header.
+  if (state.kind === 'loading') return null;
   if (state.kind === 'error') return <p role="status">API unavailable</p>;
+  const { status, database } = state.health;
+  if (status === 'ok' && database === 'ok') return null;
   return (
     <p role="status">
-      API: {state.health.status} · database: {state.health.database}
+      API: {status} · database: {database}
     </p>
   );
 }

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 
+import { Brand } from '../../shared/ui/brand.tsx';
 import { Button } from '../../shared/ui/button.tsx';
 import { ErrorMessage } from '../../shared/ui/error-message.tsx';
 import { Input } from '../../shared/ui/input.tsx';
@@ -37,7 +38,7 @@ export function SignInPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-4">
       <div className="grid gap-1">
-        <p className="text-sm text-muted-foreground">ai-sql-bi-builder</p>
+        <Brand className="text-lg" />
         <h1 className="text-2xl font-semibold">Sign in</h1>
       </div>
       <form aria-label="Sign in" className="grid gap-4" onSubmit={submit} noValidate>

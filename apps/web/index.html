@@ -3,7 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ai-sql-bi-builder</title>
+    <title>Askboard</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      // Before the first paint, so a dark page never flashes light. src/shared/theme.ts takes over.
+      (function () {
+        var choice = null;
+        try {
+          choice = localStorage.getItem('askboard-theme');
+        } catch {
+          // Storage is blocked: follow the device.
+        }
+        var device = matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle(
+          'dark',
+          choice === 'dark' || (choice !== 'light' && device),
+        );
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

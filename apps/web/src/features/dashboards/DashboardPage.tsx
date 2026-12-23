@@ -1,4 +1,13 @@
-import { CheckIcon, LayoutGridIcon, PencilIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react';
+import { cn } from 'cn';
+import {
+  CheckIcon,
+  LayoutGridIcon,
+  MinimizeIcon,
+  PencilIcon,
+  PresentationIcon,
+  RefreshCwIcon,
+  Trash2Icon,
+} from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import ReactGridLayout, { type Layout, useContainerWidth } from 'react-grid-layout';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
@@ -46,9 +55,12 @@ import {
   useRenameDashboard,
   useSaveLayout,
 } from './useDashboards.ts';
+import { usePresentation } from './usePresentation.ts';
 
 const COLUMNS = 12;
 const ROW_HEIGHT = 80;
+/** The grid's full width outside presentation mode: the layout's 72rem without its padding. */
+const PAGE_WIDTH = 1120;
 /** Narrower than this, tiles stack in reading order (foundations Part B, "Dashboard grid"). */
 const GRID_MIN_WIDTH = 768;
 
@@ -120,9 +132,12 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
   // The range lives only in the URL (FR-5): a link without it opens on all data.
   const [params, setParams] = useSearchParams();
   const range = rangeFromParams(params);
+  const { presenting, present, leave, presentButton } = usePresentation();
   const save = useSaveLayout();
   const editable = canEditDashboard(useSignedInUser(), dashboard);
   const editing = draft !== null;
+  /** The buttons that change the dashboard: not on the screen while presenting. */
+  const tools = editable && !presenting;
   const charts = applied(dashboard.charts, draft);
 
   function changeRange(next: DateRange) {
@@ -162,9 +177,11 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
     <section ref={containerRef} className="grid gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-semibold">{dashboard.name}</h1>
+          <h1 className={cn('truncate font-semibold', presenting ? 'text-3xl' : 'text-2xl')}>
+            {dashboard.name}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            On {dashboard.connection_name} · Last run at{' '}
+            {!presenting && `On ${dashboard.connection_name} · `}Last run at{' '}
             <time dateTime={ranAt.toISOString()}>{ranAt.toLocaleTimeString()}</time>
           </p>
         </div>
@@ -198,16 +215,28 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
               <RefreshCwIcon aria-hidden />
               Refresh
             </Button>
+            {presenting && (
+              <Button variant="outline" onClick={leave} autoFocus>
+                <MinimizeIcon aria-hidden />
+                Exit
+              </Button>
+            )}
+            {!presenting && dashboard.charts.length > 0 && (
+              <Button ref={presentButton} onClick={present}>
+                <PresentationIcon aria-hidden />
+                Present
+              </Button>
+            )}
             {/* Narrow windows show a stacked copy of the layout, so there is nothing to arrange. */}
-            {editable && wide && dashboard.charts.length > 0 && (
+            {tools && wide && dashboard.charts.length > 0 && (
               <Button variant="outline" onClick={startEditing}>
                 <LayoutGridIcon aria-hidden />
                 Edit layout
               </Button>
             )}
-            {editable && <ShareDialog dashboard={dashboard} />}
-            {editable && <RenameDashboard dashboard={dashboard} />}
-            {editable && <DeleteDashboard dashboard={dashboard} />}
+            {tools && <ShareDialog dashboard={dashboard} />}
+            {tools && <RenameDashboard dashboard={dashboard} />}
+            {tools && <DeleteDashboard dashboard={dashboard} />}
           </>
         )}
       </div>
@@ -234,6 +263,7 @@ function Dashboard({ dashboard }: { dashboard: DashboardDetail }) {
           draft={draft}
           editable={editable}
           editing={editing && wide}
+          presenting={presenting}
           onMove={(moved) => setDraft((current) => current && { ...current, ...moved })}
           onEdit={(tile) =>
             setDraft(
@@ -280,6 +310,7 @@ interface TilesProps {
   editable: boolean;
   /** Dragging and resizing are on only here, so nothing moves by accident while presenting. */
   editing: boolean;
+  presenting: boolean;
   onMove: (moved: Draft) => void;
   onEdit: (tile: Pick<TileUpdate, 'id' | 'title' | 'chart_type'>) => void;
 }
@@ -287,9 +318,11 @@ interface TilesProps {
 function Tiles(props: TilesProps) {
   const { dashboardId, connectionId, range, charts, round, width, draft, editable, editing } =
     props;
-  const { onMove, onEdit } = props;
+  const { presenting, onMove, onEdit } = props;
   const remove = useRemoveChart();
   const wide = width >= GRID_MIN_WIDTH;
+  // Tiles keep their proportions as the grid grows past the page's usual width.
+  const scale = presenting && wide ? Math.max(1, width / PAGE_WIDTH) : 1;
   const layout = wide
     ? charts.map((chart) => {
         const { id, x, y, w, h } = chart;
@@ -317,7 +350,7 @@ function Tiles(props: TilesProps) {
       <ReactGridLayout
         width={width}
         layout={layout}
-        gridConfig={{ cols: wide ? COLUMNS : 1, rowHeight: ROW_HEIGHT, margin: [12, 12] }}
+        gridConfig={{ cols: wide ? COLUMNS : 1, rowHeight: ROW_HEIGHT * scale, margin: [12, 12] }}
         dragConfig={{ enabled: editing, handle: `.${DRAG_HANDLE}` }}
         resizeConfig={{ enabled: editing, handles: ['se'] }}
         onLayoutChange={moved}
@@ -333,6 +366,7 @@ function Tiles(props: TilesProps) {
               round={round}
               editable={editable}
               editing={editing}
+              presenting={presenting}
               onEdit={(change) => onEdit({ id: chart.id, ...change })}
               removing={remove.isPending}
               onRemove={() => remove.mutate({ id: dashboardId, chartId: chart.id })}

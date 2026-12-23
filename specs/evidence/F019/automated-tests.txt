@@ -1,0 +1,45 @@
+Base commit: 07d37ce, with the F019 changes uncommitted
+
+$ bin/dev lint web
+Checking formatting...
+All matched files use Prettier code style!
+exit 0
+
+$ bin/dev typecheck web
+exit 0
+
+$ bin/dev test web
+ ✓ src/features/dashboards/share.test.tsx (4 tests) 1119ms
+ ✓ src/features/auth/permissions.test.tsx (8 tests) 1156ms
+ ✓ src/features/questions/charts.test.tsx (8 tests) 1305ms
+ ✓ src/features/query/query.test.tsx (7 tests) 922ms
+ ✓ src/features/questions/questions.test.tsx (6 tests) 976ms
+ ✓ src/features/connections/connections.test.tsx (6 tests) 1358ms
+ ✓ src/features/auth/auth.test.tsx (7 tests) 1696ms
+ ✓ src/features/settings/settings.test.tsx (8 tests) 1778ms
+ ✓ src/features/health/HealthStatus.test.tsx (3 tests) 110ms
+ ✓ src/features/users/users.test.tsx (6 tests) 1692ms
+ ✓ src/shared/theme.test.ts (4 tests) 74ms
+ ✓ src/features/dashboards/limit.test.ts (2 tests) 15ms
+ ✓ src/features/dashboards/presentation.test.tsx (12 tests) 3150ms
+ ✓ src/shared/charts/charts.test.ts (26 tests) 20ms
+ ✓ src/features/dashboards/dashboards.test.tsx (22 tests) 4480ms
+ Test Files  15 passed (15)
+      Tests  129 passed (129)
+
+$ bin/dev e2e
+  ✓   1 [sign-in] › tests/auth.setup.ts:5:1 › sign in as the e2e admin (92ms)
+  ✓   6 [chromium] › tests/add-connection.spec.ts:5:1 › add a connection, test it, save it and see its schema (2.5s)
+  ✓   3 [chromium] › tests/ask-question.spec.ts:5:1 › ask a question and see the SQL and the result (2.6s)
+  ✓   2 [chromium] › tests/create-dashboard.spec.ts:11:1 › save an answer to a new dashboard and see it rerun (3.6s)
+  ✓   8 [chromium] › tests/smoke.spec.ts:3:1 › the app loads (1.3s)
+  ✓   9 [chromium] › tests/sign-in.spec.ts:7:1 › sign in, see the user menu, sign out (3.1s)
+  ✓   7 [chromium] › tests/present-dashboard.spec.ts:5:1 › a dashboard is presented on the full screen, in a dark theme that survives a reload (6.2s)
+  ✓   4 [chromium] › tests/share-dashboard.spec.ts:7:1 › a builder shares a dashboard with one viewer; another viewer cannot see it (6.6s)
+  ✓   5 [chromium] › tests/manage-users.spec.ts:12:1 › an admin adds a builder, who builds a dashboard; deleting the builder hands it over (7.3s)
+  ✓  10 [chromium] › tests/viewer.spec.ts:5:1 › a viewer opens a dashboard shared with them, sets a date range and sees no edit controls (3.9s)
+  ✓  11 [settings] › tests/settings.spec.ts:8:1 › an admin sets the row limit, the next query is cut at it, and Reset brings it back (1.8s)
+  11 passed (10.9s)
+
+$ docker build -f infra/docker/proxy/Dockerfile.prod .
+exit 0; the image holds favicon.svg and the Inter .woff2 files under /usr/share/nginx/app

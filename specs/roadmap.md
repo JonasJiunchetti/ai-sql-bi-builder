@@ -21,5 +21,13 @@
 | F016 | Settings page | M4 | High | F015, F012 | done | [F016](features/016-settings-page.md) |
 | F017 | Production deploy | small feature | High | F010, F014 | in-progress | [F017](features/017-production-deploy.md) |
 | F018 | Backups and restore | small feature | High | F017 | proposed | [F018](features/018-backups-and-restore.md) |
+| F019 | Presentation-ready look | small feature | High | F005, F007, F008 | done | [F019](features/019-presentation-ready-look.md) |
+
+Delivery order from here:
+
+1. README refresh with screenshots of the new look (no spec yet).
+2. F018, before the app holds real client data.
+3. App polish: sidebar, dashboard list, loading states, image export (no spec yet).
+4. M5, after the first client presentations.
 
 Shared technical decisions: [architecture](../docs/architecture.md).
