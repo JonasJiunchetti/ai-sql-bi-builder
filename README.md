@@ -24,6 +24,10 @@ Askboard is for executives and sales or production managers who decide from repo
 - **Give each person the right access.** *Viewers* open the dashboards shared with them. *Builders* also ask questions and create dashboards. *Admins* also manage databases, people and settings.
 - **Present in light or dark.** Pick the look that suits the room.
 
+![A sales dashboard in Present mode with the dark look: large totals, revenue by month and share by category](docs/images/dashboard-dark.png)
+
+<sub>Present mode in dark, with made-up data.</sub>
+
 ## Your data stays yours
 
 - **It only reads.** Askboard never changes anything in your database.
